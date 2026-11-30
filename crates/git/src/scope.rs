@@ -3,7 +3,8 @@
 //! The web app may stage and commit *workdown files only*: the paths
 //! `Config::workdown_paths` lists — what `config.yaml` names
 //! (`paths.work_items`, `paths.templates`, `paths.resources`,
-//! `paths.views`, `schema`) plus `config.yaml` itself. Nothing else in
+//! `paths.views`, `schema`, `project.logo`) plus `config.yaml` itself.
+//! Nothing else in
 //! the repository is ever staged by a browser button — a source change
 //! sitting next to the items is invisible to it, which is what makes
 //! `serve.git_controls` safe to switch on in a code repository.

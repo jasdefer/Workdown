@@ -1,13 +1,14 @@
 //! Integration tests for `GET /api/project`.
 //!
 //! Pins the narrow contract the web shell titles its tab from: the
-//! project's name and description out of `config.yaml`, and nothing
-//! about where the project's files live.
+//! project's name and description out of `config.yaml`, whether it has
+//! a logo, and nothing about where the project's files live. Also the
+//! logo endpoint, the one route that answers with a file.
 
 use std::path::PathBuf;
 
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::{header, Request, StatusCode};
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -22,9 +23,13 @@ fn fixture_root() -> PathBuf {
 }
 
 fn state_from_config(config_yaml: &str) -> AppState {
+    state_at(fixture_root(), config_yaml)
+}
+
+fn state_at(project_root: PathBuf, config_yaml: &str) -> AppState {
     let config = parse_config(config_yaml).expect("parse config.yaml");
     AppState::new(
-        fixture_root(),
+        project_root,
         config,
         PathBuf::from(".workdown/config.yaml"),
         None,
@@ -110,7 +115,8 @@ async fn get_project_serves_no_file_paths() {
     let data = envelope["data"].as_object().expect("data is an object");
     let mut keys: Vec<&str> = data.keys().map(String::as_str).collect();
     keys.sort_unstable();
-    assert_eq!(keys, vec!["description", "name"]);
+    assert_eq!(keys, vec!["description", "has_logo", "name"]);
+    assert_eq!(data["has_logo"], false);
 }
 
 #[tokio::test]
@@ -143,4 +149,72 @@ async fn get_project_answers_while_the_project_is_unloadable() {
     let (status, envelope) = get_project(state_from_config(&config_yaml)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(envelope["data"]["name"], "Broken But Named");
+}
+
+// ── The project logo ─────────────────────────────────────────────────
+
+const LOGO_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"/>"#;
+
+/// A throwaway project root holding nothing but a logo file, and a
+/// state whose config names it. Neither logo endpoint loads the
+/// project, so the missing layout is enough. The returned directory
+/// must outlive the test.
+fn project_with_logo() -> (tempfile::TempDir, AppState) {
+    let directory = tempfile::tempdir().expect("tempdir");
+    std::fs::write(directory.path().join("logo.svg"), LOGO_SVG).expect("write logo");
+    let state = state_at(
+        directory.path().to_path_buf(),
+        &config_yaml(
+            "project:\n  name: Branded\n  logo: logo.svg\n",
+            MISSING_LAYOUT,
+        ),
+    );
+    (directory, state)
+}
+
+async fn get_logo(state: AppState) -> axum::http::Response<Body> {
+    router(state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/project/logo")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn get_project_says_when_the_project_has_a_logo() {
+    let (_directory, state) = project_with_logo();
+    let (status, envelope) = get_project(state).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(envelope["data"]["has_logo"], true);
+}
+
+#[tokio::test]
+async fn get_logo_serves_the_file_as_an_image_that_cannot_run_scripts() {
+    let (_directory, state) = project_with_logo();
+    let response = get_logo(state).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let headers = response.headers();
+    assert_eq!(headers[header::CONTENT_TYPE], "image/svg+xml");
+    assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    // The policy is what keeps a script inside the file from running
+    // when someone opens the address directly.
+    let policy = headers[header::CONTENT_SECURITY_POLICY]
+        .to_str()
+        .expect("policy is text");
+    assert!(policy.contains("default-src 'none'"), "got: {policy}");
+    assert!(policy.contains("sandbox"), "got: {policy}");
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("collect body");
+    assert_eq!(bytes, LOGO_SVG.as_bytes());
+}
+
+#[tokio::test]
+async fn get_logo_is_not_found_when_the_project_has_none() {
+    let response = get_logo(fixture_state()).await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }

@@ -13,7 +13,7 @@ function input(views: ViewSummary[], data: Record<string, ViewData>): TourInput 
 		views,
 		plan: planTour(views),
 		data: new Map(Object.entries(data)),
-		project: { name: 'Northwind', description: null },
+		project: { name: 'Northwind', description: null, has_logo: false },
 		viewport: { width: 1200, height: 800 },
 		today: new Date('2026-09-02T00:00:00Z')
 	};

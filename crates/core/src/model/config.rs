@@ -40,14 +40,14 @@ impl Config {
     /// `Config` entry.
     ///
     /// The paths come back as written in `config.yaml`, in a fixed order
-    /// (work items, templates, resources, views, schema, config), with a
-    /// repeated path listed once under its first role. Consumers that
-    /// care about some roles only filter this list rather than naming
-    /// the config keys themselves: the git controls commit everything
-    /// here, the pre-commit hook re-renders on everything that can
-    /// change a rendered view.
+    /// (work items, templates, resources, views, schema, config, and the
+    /// project logo when one is set), with a repeated path listed once
+    /// under its first role. Consumers that care about some roles only
+    /// filter this list rather than naming the config keys themselves:
+    /// the git controls commit everything here, the pre-commit hook
+    /// re-renders on everything that can change a rendered view.
     pub fn workdown_paths(&self, config_path: &Path) -> Vec<WorkdownPath> {
-        let candidates = [
+        let mut candidates = vec![
             (PathRole::WorkItems, self.paths.work_items.as_path()),
             (PathRole::Templates, self.paths.templates.as_path()),
             (PathRole::Resources, self.paths.resources.as_path()),
@@ -55,6 +55,9 @@ impl Config {
             (PathRole::Schema, self.schema.as_path()),
             (PathRole::Config, config_path),
         ];
+        if let Some(logo) = &self.project.logo {
+            candidates.push((PathRole::Logo, logo.as_path()));
+        }
         let mut paths: Vec<WorkdownPath> = Vec::with_capacity(candidates.len());
         for (role, path) in candidates {
             if paths.iter().any(|known| known.path == path) {
@@ -99,17 +102,21 @@ pub enum PathRole {
     Views,
     Schema,
     Config,
+    /// The project's own logo (`project.logo`). Present only in
+    /// projects that set one.
+    Logo,
 }
 
 impl PathRole {
     /// The roles that are definition files rather than work items, in
     /// the order surfaces name them.
-    pub const DEFINITIONS: [PathRole; 5] = [
+    pub const DEFINITIONS: [PathRole; 6] = [
         PathRole::Schema,
         PathRole::Views,
         PathRole::Resources,
         PathRole::Templates,
         PathRole::Config,
+        PathRole::Logo,
     ];
 
     /// The short name surfaces use for this role — the git pill's
@@ -123,6 +130,7 @@ impl PathRole {
             PathRole::Views => "views",
             PathRole::Schema => "schema",
             PathRole::Config => "config",
+            PathRole::Logo => "logo",
         }
     }
 
@@ -151,6 +159,12 @@ pub struct ProjectMeta {
     /// Optional project description.
     #[serde(default)]
     pub description: String,
+    /// The project's own logo: a path to an SVG file, relative to the
+    /// project root. Optional, and unset is the normal state — the web
+    /// app then shows Workdown's own mark. Which files count as a
+    /// usable logo is decided by [`crate::project_data::logo_file`].
+    #[serde(default)]
+    pub logo: Option<PathBuf>,
 }
 
 /// Paths to key directories and files, relative to the project root.
@@ -224,11 +238,17 @@ mod tests {
     use crate::parser::config::parse_config;
 
     fn config(work_items: &str, views: &str) -> Config {
+        config_with_project_keys(work_items, views, "")
+    }
+
+    /// `project_keys` is appended to the `project:` block, indented.
+    fn config_with_project_keys(work_items: &str, views: &str, project_keys: &str) -> Config {
         parse_config(&format!(
             "\
 project:
   name: Test
   description: ''
+{project_keys}
 paths:
   work_items: {work_items}
   templates: .workdown/templates
@@ -265,6 +285,21 @@ defaults:
                 (PathRole::Schema, ".workdown/schema.yaml"),
                 (PathRole::Config, ".workdown/config.yaml"),
             ]
+        );
+    }
+
+    #[test]
+    fn workdown_paths_ends_with_the_project_logo_when_one_is_set() {
+        let paths = config_with_project_keys(
+            "workdown-items",
+            ".workdown/views.yaml",
+            "  logo: .workdown/logo.svg",
+        )
+        .workdown_paths(Path::new(".workdown/config.yaml"));
+        assert_eq!(paths.len(), 7);
+        assert_eq!(
+            roles_and_paths(&paths).last(),
+            Some(&(PathRole::Logo, ".workdown/logo.svg"))
         );
     }
 

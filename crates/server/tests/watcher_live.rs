@@ -23,6 +23,7 @@ fn config() -> Config {
         project: ProjectMeta {
             name: "live-test".into(),
             description: String::new(),
+            logo: None,
         },
         paths: Paths {
             work_items: PathBuf::from("workdown-items"),

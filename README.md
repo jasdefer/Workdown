@@ -1,3 +1,5 @@
+<img src="ui/src/lib/assets/logo.svg" alt="" width="72" align="right">
+
 # Workdown
 
 A lightweight, git-native project management framework. Work items are structured Markdown files stored directly in your repository — no external database, no cloud service. The repository is the single source of truth.
@@ -86,6 +88,18 @@ defaults:
 
 The key is never inferred and unset means "this project records no effort" — the timer is simply absent. The running timer lives in the serve process (shared by every tab, gone when the server stops); only a stop writes to a file.
 
+### Project logo
+
+The web UI shows the Workdown mark, a W between square brackets, as the tab icon and in the header. A project can put its own mark in its place:
+
+```yaml
+# .workdown/config.yaml
+project:
+  logo: .workdown/logo.svg
+```
+
+The file is an SVG of at most 256 KiB. In the header it sits inside the brackets, in a square slot, so a simple square mark works best. As the tab icon it is shown alone, without the brackets, so that two projects open side by side are told apart at a glance. Like every `config.yaml` change, the key takes effect when `workdown serve` restarts; if the file cannot be shown, the server says so when it starts and the UI keeps Workdown's own mark.
+
 ### Git sync
 
 For teams sharing an item repository, the web UI can close the git loop without a terminal. Opt in per project:
@@ -102,7 +116,7 @@ A pill in the header then shows the branch and what is pending — `↓2 ↑1 ·
 - **Pull** appears when the branch is behind and the tree is clean. It never runs over uncommitted work.
 - **Push** (or **Publish**, on a branch that has never been pushed) appears when local commits are waiting.
 
-The commit covers only the paths `config.yaml` names — work items, templates, resources, views, schema — plus `config.yaml` itself. Nothing else in the repository is ever staged from the browser, so the controls are safe to switch on in a code repository that keeps its items next to the source; source changes simply do not appear in the pill. The buttons run your own `git`, so credentials, hooks and signing behave as they do in a terminal. The CLI stays commit-free: `workdown add` and `workdown set` only ever touch the working tree.
+The commit covers only the paths `config.yaml` names — work items, templates, resources, views, schema, the project logo — plus `config.yaml` itself. Nothing else in the repository is ever staged from the browser, so the controls are safe to switch on in a code repository that keeps its items next to the source; source changes simply do not appear in the pill. The buttons run your own `git`, so credentials, hooks and signing behave as they do in a terminal. The CLI stays commit-free: `workdown add` and `workdown set` only ever touch the working tree.
 
 ## Work item format
 

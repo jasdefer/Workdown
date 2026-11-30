@@ -16,12 +16,13 @@ Cards grouped into columns by `status`.
 - [Compare a field with a literal in a rule's match block](../workdown-items/rule-literal-comparisons.md)
 - [Fill in a date when a status changes, instead of typing it by hand](../workdown-items/status-transition-dates.md)
 - [Major upgrades of the web UI's lint and SvelteKit toolchain](../workdown-items/ui-toolchain-upgrade.md)
+- [A view cannot say what it is for](../workdown-items/view-description.md)
 - [The same view once per person fills up the navigation](../workdown-items/view-per-value-variants.md)
-- [Workdown has no logo of its own](../workdown-items/workdown-logo.md)
 
 ## in_progress
 - [Miscellaneous improvements](../workdown-items/misc-work.md)
 - [Derived field expressions](../workdown-items/schema-expressions.md)
+- [Workdown has no logo of its own](../workdown-items/workdown-logo.md)
 
 ## on_hold
 - [`and` / `or` / `not` in the expression grammar](../workdown-items/expression-logical-combinators.md)

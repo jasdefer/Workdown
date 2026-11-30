@@ -14,6 +14,7 @@ flowchart TD
         recording-dot-extraction["Extract the recording indicator the six item-presenting views each rebuilt"]
         rule-comparison-reference-check["Check comparison references in rules at schema load"]
         ui-toolchain-upgrade["Major upgrades of the web UI's lint and SvelteKit toolchain"]
+        view-description["A view cannot say what it is for"]
         view-per-value-variants["The same view once per person fills up the navigation"]
         workdown-logo["Workdown has no logo of its own"]
     end
