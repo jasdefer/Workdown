@@ -57,6 +57,12 @@
       ]
     },
 
+    "section": {
+      "type": "string",
+      "description": "Name of the section the web UI's navigation lists this view under. Views naming the same section share one menu, placed where the first of them stands in this file; a view without a section is listed on its own. The name is compared exactly (case matters) after surrounding spaces are trimmed, and must not be blank. `workdown render` ignores it.",
+      "pattern": "\\S"
+    },
+
     "aggregate": {
       "type": "string",
       "description": "Aggregation function for chart and metric views.",
@@ -149,6 +155,7 @@
         "type":  { "const": "board" },
         "where": { "$ref": "#/$defs/where_clauses" },
         "display": { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":    { "$ref": "#/$defs/sort" },
         "field": { "$ref": "#/$defs/field_name" }
       },
@@ -164,6 +171,7 @@
         "type":  { "const": "tree" },
         "where": { "$ref": "#/$defs/where_clauses" },
         "display": { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":    { "$ref": "#/$defs/sort" },
         "field": { "$ref": "#/$defs/field_name" }
       },
@@ -179,6 +187,7 @@
         "type":     { "const": "graph" },
         "where":    { "$ref": "#/$defs/where_clauses" },
         "display":    { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":       { "$ref": "#/$defs/sort" },
         "field":    { "$ref": "#/$defs/field_name" },
         "group_by": { "$ref": "#/$defs/field_name" }
@@ -195,6 +204,7 @@
         "type":  { "const": "table" },
         "where": { "$ref": "#/$defs/where_clauses" },
         "display": { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":    { "$ref": "#/$defs/sort" }
       },
       "required": ["id", "type"],
@@ -209,6 +219,7 @@
         "type":     { "const": "gantt" },
         "where":    { "$ref": "#/$defs/where_clauses" },
         "display":    { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":       { "$ref": "#/$defs/sort" },
         "start":    { "$ref": "#/$defs/field_name" },
         "end":      { "$ref": "#/$defs/field_name" },
@@ -231,6 +242,7 @@
         "type":      { "const": "gantt_by_initiative" },
         "where":     { "$ref": "#/$defs/where_clauses" },
         "display":     { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":        { "$ref": "#/$defs/sort" },
         "start":     { "$ref": "#/$defs/field_name" },
         "end":       { "$ref": "#/$defs/field_name" },
@@ -256,6 +268,7 @@
         "type":       { "const": "gantt_by_depth" },
         "where":      { "$ref": "#/$defs/where_clauses" },
         "display":      { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":         { "$ref": "#/$defs/sort" },
         "start":      { "$ref": "#/$defs/field_name" },
         "end":        { "$ref": "#/$defs/field_name" },
@@ -281,6 +294,7 @@
         "type":      { "const": "bar_chart" },
         "where":     { "$ref": "#/$defs/where_clauses" },
         "display":     { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":        { "$ref": "#/$defs/sort" },
         "group_by":  { "$ref": "#/$defs/field_name" },
         "value":     { "$ref": "#/$defs/field_name" },
@@ -299,6 +313,7 @@
         "type":  { "const": "line_chart" },
         "where": { "$ref": "#/$defs/where_clauses" },
         "display": { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":    { "$ref": "#/$defs/sort" },
         "x":     { "$ref": "#/$defs/field_name" },
         "y":     { "$ref": "#/$defs/field_name" },
@@ -319,6 +334,7 @@
         "type":         { "const": "workload" },
         "where":        { "$ref": "#/$defs/where_clauses" },
         "display":        { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":           { "$ref": "#/$defs/sort" },
         "start":        { "$ref": "#/$defs/field_name" },
         "end":          { "$ref": "#/$defs/field_name" },
@@ -337,6 +353,7 @@
         "type":    { "const": "metric" },
         "where":   { "$ref": "#/$defs/where_clauses" },
         "display":   { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":      { "$ref": "#/$defs/sort" },
         "metrics": {
           "type": "array",
@@ -370,6 +387,7 @@
         "type":  { "const": "treemap" },
         "where": { "$ref": "#/$defs/where_clauses" },
         "display": { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":    { "$ref": "#/$defs/sort" },
         "group": { "$ref": "#/$defs/field_name" },
         "size":  { "$ref": "#/$defs/field_name" }
@@ -386,6 +404,7 @@
         "type":      { "const": "heatmap" },
         "where":     { "$ref": "#/$defs/where_clauses" },
         "display":     { "$ref": "#/$defs/display" },
+        "section": { "$ref": "#/$defs/section" },
         "sort":        { "$ref": "#/$defs/sort" },
         "x":         { "$ref": "#/$defs/field_name" },
         "y":         { "$ref": "#/$defs/field_name" },

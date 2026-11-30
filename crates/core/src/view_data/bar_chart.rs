@@ -121,6 +121,7 @@ mod tests {
             id: "my-bar".into(),
             where_clauses: vec![],
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig::default(),
             kind: ViewKind::BarChart {
                 group_by: group_by.to_owned(),

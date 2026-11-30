@@ -3,8 +3,8 @@ import type { ViewSummary } from '$lib/api/generated/ViewSummary';
 import { FALLBACK_TITLE, documentTitle, pageLabel } from './documentTitle';
 
 const views: ViewSummary[] = [
-	{ id: 'status-board', title: null, kind: 'board' },
-	{ id: 'roadmap', title: 'Q3 Roadmap', kind: 'gantt' }
+	{ id: 'status-board', title: null, kind: 'board', section: null },
+	{ id: 'roadmap', title: 'Q3 Roadmap', kind: 'gantt', section: null }
 ];
 
 describe('pageLabel', () => {

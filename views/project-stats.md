@@ -2,8 +2,8 @@
 
 | Label | Value |
 | --- | --- |
-| Total items | 184 |
-| To do | 16 |
+| Total items | 186 |
+| To do | 17 |
 | In progress | 2 |
 | On hold | 4 |
-| Done | 162 |
+| Done | 163 |

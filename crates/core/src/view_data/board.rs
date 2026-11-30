@@ -133,6 +133,7 @@ mod tests {
             id: "my-board".into(),
             where_clauses: vec![],
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Board {
                 field: field.to_owned(),

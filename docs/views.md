@@ -16,13 +16,13 @@ views:
 - Each entry has a `type` that discriminates the type-specific slots.
 - `directory:` (optional) — output directory where `workdown render` writes view files, relative to project root. Defaults to `"views"`. See [Output paths](#output-paths).
 
-Every view entry also accepts three optional cross-cutting slots: `where:` (filters), `sort:` (item order) and `display:` (display roles). All three are described below.
+Every view entry also accepts four optional cross-cutting slots: `where:` (filters), `sort:` (item order), `display:` (display roles) and `section:` (where the web UI's navigation lists the view). All four are described below.
 
 Unknown top-level fields are rejected. Unknown per-view slots are rejected.
 
 ## View types (v1)
 
-Every view type also accepts the cross-cutting optional slots `where:`, `sort:` and `display:` on top of what the table below lists.
+Every view type also accepts the cross-cutting optional slots `where:`, `sort:`, `display:` and `section:` on top of what the table below lists.
 
 `workdown render` writes one Markdown file per view (`<directory>/<id>.md`); the table lists what each renderer emits today.
 
@@ -126,6 +126,33 @@ where:
 ```
 
 OR nesting is not supported in v1 (`in` covers the common case). A structured `or:` branch can be added later without breaking existing configs.
+
+## Navigation — `section:`
+
+Where the web UI's navigation lists the view. A project with many views puts them into sections so the header stays readable:
+
+```yaml
+views:
+  - id: status-board
+    type: board
+    field: status
+  - id: items-by-status
+    type: bar_chart
+    group_by: status
+    aggregate: count
+    section: Charts
+  - id: project-stats
+    type: metric
+    metrics: [{ aggregate: count }]
+    section: Charts
+```
+
+- A view without `section:` is a link of its own in the header. Views naming the same section share one entry there, which opens a menu of them.
+- There is no separate list of sections: a section exists as long as a view names it. Renaming one means changing the name on each of its views.
+- The order is the file's: a section stands where its first view stands, and its menu lists its views in file order. The views of a section need not be next to each other.
+- Names are compared exactly, so `Charts` and `charts` are two sections. Surrounding spaces are trimmed; a blank name is an error.
+- One level only: a view is in at most one section, and sections do not nest.
+- `workdown render` ignores the slot. It is not related to the `group:` slot of the gantt and line-chart types, which names a field.
 
 ## Order — `sort:`
 

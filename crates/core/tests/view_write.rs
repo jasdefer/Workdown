@@ -260,6 +260,31 @@ fn create_view_serializes_the_structured_sort_keys_into_the_slot() {
 }
 
 #[test]
+fn create_view_keeps_the_section_and_hands_it_back_to_the_form() {
+    let (_dir, root, config) = setup();
+    let definition: serde_yaml::Value =
+        serde_yaml::from_str("type: table\nsection: Charts\n").unwrap();
+
+    create_view(&config, &root, "Stats", definition, &[], &[]).unwrap();
+
+    assert!(read_views(&root).contains("section: Charts\n"));
+    let reloaded = load_views(&root.join(".workdown/views.yaml")).unwrap();
+    assert_eq!(
+        reloaded.views[0].summary().section.as_deref(),
+        Some("Charts")
+    );
+    // Unlike `where` and `sort` the section stays in the flat definition:
+    // the form edits it as a plain slot.
+    let seed = ViewDefinition::from_view(&reloaded.views[0]).unwrap();
+    assert_eq!(
+        seed.definition
+            .get("section")
+            .and_then(|value| value.as_str()),
+        Some("Charts")
+    );
+}
+
+#[test]
 fn create_view_overwrites_supplied_id_with_the_slug() {
     let (_dir, root, config) = setup();
     // A stray `id` in the definition is ignored — the name is authoritative.
