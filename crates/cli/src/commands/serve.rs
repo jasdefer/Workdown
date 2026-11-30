@@ -35,11 +35,11 @@ pub fn run_serve_command(
     if let Some(logo) = &config.project.logo {
         // The web app silently falls back to Workdown's own mark, so
         // this line is the only place a mistyped path is ever named.
-        if workdown_core::project_data::logo_file(&config.project, project_root).is_none() {
+        if config.project.logo_file(project_root).is_none() {
             output::warning(&format!(
                 "project.logo ('{}') is not shown: it must be an existing .svg file of at most {} KiB",
                 logo.display(),
-                workdown_core::project_data::LOGO_MAX_BYTES / 1024,
+                workdown_core::model::config::ProjectMeta::LOGO_MAX_BYTES / 1024,
             ));
         }
     }

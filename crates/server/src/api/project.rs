@@ -45,17 +45,16 @@ pub fn router() -> Router<AppState> {
 }
 
 async fn get_project(State(state): State<AppState>) -> ApiResponse<ProjectIdentity> {
-    ApiResponse::ok(project_data::build(
-        &state.config.project,
-        &state.project_root,
-    ))
+    let project = &state.config.project;
+    let has_logo = project.logo_file(&state.project_root).is_some();
+    ApiResponse::ok(project_data::build(project, has_logo))
 }
 
 /// The project's logo file, or `404` when the project has none the web
-/// app can show (`project_data::logo_file` decides, the same answer
+/// app can show (`ProjectMeta::logo_file` decides, the same answer
 /// `has_logo` gives).
 async fn get_project_logo(State(state): State<AppState>) -> Response {
-    let Some(path) = project_data::logo_file(&state.config.project, &state.project_root) else {
+    let Some(path) = state.config.project.logo_file(&state.project_root) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     // The file can vanish between the check and the read; that is the

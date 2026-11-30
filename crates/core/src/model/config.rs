@@ -162,9 +162,37 @@ pub struct ProjectMeta {
     /// The project's own logo: a path to an SVG file, relative to the
     /// project root. Optional, and unset is the normal state — the web
     /// app then shows Workdown's own mark. Which files count as a
-    /// usable logo is decided by [`crate::project_data::logo_file`].
+    /// usable logo is decided by [`Self::logo_file`].
     #[serde(default)]
     pub logo: Option<PathBuf>,
+}
+
+impl ProjectMeta {
+    /// The largest logo file the web app shows. A logo is a small mark,
+    /// so a file beyond this is a mistake (an export with an embedded
+    /// photo), and the favicon is fetched by every tab.
+    pub const LOGO_MAX_BYTES: u64 = 256 * 1024;
+
+    /// The project's logo file, when `project.logo` names one the web
+    /// app can show: an existing `.svg` file of at most
+    /// [`Self::LOGO_MAX_BYTES`]. `None` for an unset key and for a file
+    /// that fails any of the three, so "has a logo" and "the logo can be
+    /// served" are one question with one answer.
+    ///
+    /// Only SVG, by extension: the file is served as `image/svg+xml`,
+    /// and a logo has to stay sharp from a 16-pixel tab icon upwards.
+    pub fn logo_file(&self, project_root: &Path) -> Option<PathBuf> {
+        let configured = self.logo.as_ref()?;
+        let is_svg = configured
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("svg"));
+        if !is_svg {
+            return None;
+        }
+        let path = project_root.join(configured);
+        let metadata = std::fs::metadata(&path).ok()?;
+        (metadata.is_file() && metadata.len() <= Self::LOGO_MAX_BYTES).then_some(path)
+    }
 }
 
 /// Paths to key directories and files, relative to the project root.
@@ -343,5 +371,59 @@ defaults:
         }
         assert!(PathRole::WorkItems.is_work_item());
         assert!(!PathRole::DEFINITIONS.contains(&PathRole::WorkItems));
+    }
+
+    fn project(logo: Option<&str>) -> ProjectMeta {
+        ProjectMeta {
+            name: "Test".into(),
+            description: String::new(),
+            logo: logo.map(PathBuf::from),
+        }
+    }
+
+    fn root_with(file_name: &str, bytes: usize) -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::write(root.path().join(file_name), vec![b' '; bytes]).expect("write logo");
+        root
+    }
+
+    #[test]
+    fn an_unset_logo_is_no_logo() {
+        let root = root_with("logo.svg", 10);
+        assert_eq!(project(None).logo_file(root.path()), None);
+    }
+
+    #[test]
+    fn an_existing_svg_is_the_logo_whatever_the_case_of_its_extension() {
+        let root = root_with("logo.SVG", 10);
+        assert_eq!(
+            project(Some("logo.SVG")).logo_file(root.path()),
+            Some(root.path().join("logo.SVG"))
+        );
+    }
+
+    #[test]
+    fn a_missing_file_is_no_logo() {
+        let root = root_with("logo.svg", 10);
+        assert_eq!(project(Some("other.svg")).logo_file(root.path()), None);
+    }
+
+    #[test]
+    fn a_file_that_is_not_an_svg_is_no_logo() {
+        let root = root_with("logo.png", 10);
+        assert_eq!(project(Some("logo.png")).logo_file(root.path()), None);
+    }
+
+    #[test]
+    fn a_file_over_the_size_limit_is_no_logo() {
+        let root = root_with("logo.svg", ProjectMeta::LOGO_MAX_BYTES as usize + 1);
+        assert_eq!(project(Some("logo.svg")).logo_file(root.path()), None);
+    }
+
+    #[test]
+    fn a_directory_is_no_logo() {
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir(root.path().join("logo.svg")).expect("create directory");
+        assert_eq!(project(Some("logo.svg")).logo_file(root.path()), None);
     }
 }
