@@ -17,7 +17,7 @@ Hierarchical outline following `parent` upward to roots.
   - [Check comparison references in rules at schema load](../workdown-items/rule-comparison-reference-check.md) — status: to_do
   - [Major upgrades of the web UI's lint and SvelteKit toolchain](../workdown-items/ui-toolchain-upgrade.md) — status: to_do
   - [A view cannot say what it is for](../workdown-items/view-description.md) — status: to_do
-  - [The same view once per person fills up the navigation](../workdown-items/view-per-value-variants.md) — status: to_do
+  - [The same view once per person fills up the navigation](../workdown-items/view-per-value-variants.md) — status: in_progress
 - [Multi-project support](../workdown-items/multi-project-support.md) — status: to_do
   - [Design multi-project support — set decisions and break out follow-up work](../workdown-items/multi-project-design.md) — status: to_do
 - [Derived field expressions](../workdown-items/schema-expressions.md) — status: in_progress

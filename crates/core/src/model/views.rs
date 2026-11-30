@@ -84,10 +84,9 @@ pub struct View {
 /// the first `color`-typed field in schema order).
 ///
 /// This one struct is every serde boundary the roles cross: the
-/// `display:` block in `views.yaml` (read and written back), the
-/// `defaults.display` block in `config.yaml`, and the `?display=`
-/// session override — plus the TS binding the UI builds overrides
-/// from. Adding a role here is a compile error at every merge/check
+/// `display:` block in `views.yaml` (read and written back) and the
+/// `defaults.display` block in `config.yaml` — plus the TS binding
+/// for the UI. Adding a role here is a compile error at every merge/check
 /// site that must handle it (they destructure exhaustively).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize, ts_rs::TS)]
 #[serde(default, deny_unknown_fields)]
@@ -129,7 +128,7 @@ pub const COLOR_NONE_SENTINEL: &str = "none";
 
 /// The value of the `color` display role.
 ///
-/// In YAML and the `?display=` wire format this is a plain string: a
+/// In YAML and on the wire this is a plain string: a
 /// field name, or [`COLOR_NONE_SENTINEL`] to disable tinting outright.
 /// The sentinel is parsed here, once, so downstream code matches on a
 /// real variant instead of comparing against a magic string.
@@ -137,8 +136,8 @@ pub const COLOR_NONE_SENTINEL: &str = "none";
 pub enum ColorRole {
     /// Tint by this schema field (must be `color`-typed; enforced by
     /// `views_check` for view-level config and by `config_check` for
-    /// the config defaults; a stale session override is defensively
-    /// skipped at extraction time).
+    /// the config defaults; a name that slips past both is skipped
+    /// at extraction time).
     Field(String),
     /// The `none` sentinel: no tint for this view, regardless of what
     /// lower rungs or the schema would resolve to.
@@ -544,8 +543,8 @@ mod tests {
 
     #[test]
     fn color_role_deserializes_sentinel_and_field() {
-        // The `?display=` override deserializes through the same derive
-        // as views.yaml — the sentinel is parsed at this boundary, once.
+        // JSON deserializes through the same derive as views.yaml — the
+        // sentinel is parsed at this boundary, once.
         let config: DisplayConfig = serde_json::from_str(r#"{"color": "none"}"#).unwrap();
         assert_eq!(config.color, Some(ColorRole::None));
 

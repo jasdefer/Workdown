@@ -12,10 +12,14 @@ describe('VIEW_KINDS', () => {
 	// from a `Record<ViewType, string>`, so a missing kind cannot get past
 	// `npm run check`. What a test can still add is that every listed kind
 	// actually has inputs to offer, which no type expresses.
-	it('gives every kind at least one control', () => {
+	it('gives every kind but the table at least one control', () => {
+		// A table is defined by its display roles alone, which the form
+		// edits for every kind; every other kind needs a slot of its own.
 		for (const kind of VIEW_KINDS) {
+			if (kind === 'table') continue;
 			expect(VIEW_KIND_CONTROLS[kind].length).toBeGreaterThan(0);
 		}
+		expect(VIEW_KIND_CONTROLS.table).toEqual([]);
 	});
 });
 
@@ -61,13 +65,12 @@ describe('isDefinitionComplete', () => {
 		expect(isDefinitionComplete('board', { field: 'status' })).toBe(true);
 	});
 
-	it('ignores optional slots (tree columns)', () => {
-		expect(isDefinitionComplete('tree', { field: 'parent' })).toBe(true);
+	it('ignores optional slots (graph group_by)', () => {
+		expect(isDefinitionComplete('graph', { field: 'depends_on' })).toBe(true);
 	});
 
-	it('accepts a table without columns (fields role falls back)', () => {
+	it('accepts a table as it is: it has no slot of its own', () => {
 		expect(isDefinitionComplete('table', {})).toBe(true);
-		expect(isDefinitionComplete('table', { columns: ['id'] })).toBe(true);
 	});
 
 	it('requires gantt start plus end or duration', () => {

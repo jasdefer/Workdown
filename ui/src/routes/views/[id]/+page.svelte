@@ -1,8 +1,10 @@
 <!--
-  Single-view page: a toolbar with the view's authoring actions, the
+  Single-view page: the head (the link to the view's form), the
   diagnostic banner, the color legend when the view's tints have a
   stated meaning, then the `<ViewRenderer>` which dispatches on
-  `data.result.data.view.type`. `?item=...` in the URL opens that item's
+  `data.result.data.view.type`. Everything that defines the view (its
+  kind, display roles, filter, sort) is edited in the form, not here.
+  `?item=...` in the URL opens that item's
   detail and makes it the selected one, so the view marks it. Where the
   detail opens is the reader's placement: the centered modal
   (`ItemDialog`) or a panel docked beside the whole page (`ItemPanel`),
@@ -11,19 +13,15 @@
   The item param is read here, not in `load()`: opening or closing an
   item changes only the query param, and a load that depended on it
   would refetch and re-render the whole view before the detail even
-  started loading. The view's load depends on the view id, the filter
-  and the display override only.
+  started loading. The view's load depends on the view id only.
 -->
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { PageData } from './$types';
 	import DiagnosticBanner from '$lib/ui/DiagnosticBanner.svelte';
-	import FilterBar from '$lib/filters/FilterBar.svelte';
 	import ColorLegend from '$lib/views/ColorLegend.svelte';
-	import DisplayBar from '$lib/views/DisplayBar.svelte';
 	import ViewRenderer from '$lib/views/ViewRenderer.svelte';
-	import ViewToolbar from '$lib/views/ViewToolbar.svelte';
 	import { viewHref } from '$lib/views/viewLink';
 	import { placementStore } from '$lib/stores/placement.svelte';
 	import { selectionStore } from '$lib/stores/selection.svelte';
@@ -58,11 +56,9 @@
      detail: scroll and focus stay put, as they do for `openItem`. -->
 <div class="view-layout" data-sveltekit-noscroll data-sveltekit-keepfocus>
 	<div class="view-page">
-		{#key data.viewId}
-			<ViewToolbar viewId={data.viewId} />
-			<FilterBar viewId={data.viewId} initialFilter={data.filter} {itemId} />
-			<DisplayBar viewId={data.viewId} initialOverride={data.displayOverride} />
-		{/key}
+		<div class="view-head">
+			<a class="head-action" href={`${viewHref(data.viewId)}/edit`}>Edit view</a>
+		</div>
 
 		<DiagnosticBanner
 			diagnostics={data.result.diagnostics}
@@ -111,6 +107,25 @@
 		flex: 1;
 		min-width: 0;
 		min-height: 0;
+	}
+
+	/* The head's first row: what a reader does with the view on the left
+	   (nothing yet), its one authoring link on the right. */
+	.view-head {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--space-3);
+	}
+
+	.head-action {
+		color: var(--color-fg-muted);
+		font-size: var(--text-sm);
+		text-decoration: none;
+	}
+
+	.head-action:hover {
+		color: var(--color-fg);
+		text-decoration: underline;
 	}
 
 	.view-body {

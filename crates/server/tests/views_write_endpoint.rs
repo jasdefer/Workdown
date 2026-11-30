@@ -1,6 +1,6 @@
 //! Integration tests for the view-authoring write endpoints — `POST
-//! /api/views`, `PATCH/PUT/DELETE /api/views/:id` — and their read-back
-//! companions (`/filter`, `/definition`).
+//! /api/views`, `PUT/DELETE /api/views/:id` — and their read-back
+//! companion (`/definition`).
 //!
 //! These mutate `views.yaml`, so each test runs against a throwaway
 //! project built in a `TempDir` — never the committed read-only fixture
@@ -99,16 +99,6 @@ async fn post(state: AppState, uri: &str, body: Value) -> axum::http::Response<B
     router(state).oneshot(request).await.unwrap()
 }
 
-async fn patch(state: AppState, uri: &str, body: Value) -> axum::http::Response<Body> {
-    let request = Request::builder()
-        .method("PATCH")
-        .uri(uri)
-        .header("content-type", "application/json")
-        .body(Body::from(serde_json::to_vec(&body).unwrap()))
-        .unwrap();
-    router(state).oneshot(request).await.unwrap()
-}
-
 async fn put(state: AppState, uri: &str, body: Value) -> axum::http::Response<Body> {
     let request = Request::builder()
         .method("PUT")
@@ -146,27 +136,6 @@ async fn body_json(response: axum::http::Response<Body>) -> Value {
 
 fn write_item(root: &Path, id: &str, content: &str) {
     fs::write(root.join(format!("workdown-items/{id}.md")), content).unwrap();
-}
-
-/// Percent-encode a query-param value (used to put a JSON filter in a URL).
-/// Encodes everything outside the unreserved set, so the JSON survives the
-/// round trip through `axum`'s query parser.
-fn encode(input: &str) -> String {
-    let mut out = String::new();
-    for byte in input.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char)
-            }
-            other => out.push_str(&format!("%{other:02X}")),
-        }
-    }
-    out
-}
-
-/// Build a `?filter=` query string from a JSON clause array.
-fn filter_param(clauses: Value) -> String {
-    format!("?filter={}", encode(&clauses.to_string()))
 }
 
 // ── Create (POST /api/views) ─────────────────────────────────────────
@@ -246,125 +215,18 @@ async fn create_view_with_bad_field_reference_saves_with_warning() {
     assert!(!envelope["diagnostics"].as_array().unwrap().is_empty());
 }
 
-// ── Filter change (PATCH /api/views/:id) ─────────────────────────────
+// ── A saved filter at the render endpoint (GET /api/views/:id) ───────
 
 #[tokio::test]
-async fn patch_filter_updates_where_and_returns_200() {
+async fn filter_with_unknown_field_is_unrenderable() {
     let (directory, state) = temp_project();
     let root = directory.path().to_path_buf();
     write_views(
         &root,
-        "views:\n  - id: board\n    type: board\n    field: status\n",
+        "views:\n  - id: t\n    type: table\n    display:\n      fields: [id, status]\n    where:\n      - \"nope=x\"\n",
     );
 
-    // A guided comparison plus a raw passthrough clause.
-    let response = patch(
-        state,
-        "/api/views/board",
-        json!({ "clauses": [
-            { "kind": "comparison", "field": "status", "operator": "equal", "value": "open" },
-            { "kind": "raw", "raw": "title~fix" }
-        ] }),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let envelope = body_json(response).await;
-    assert_eq!(envelope["data"]["view_id"], "board");
-    assert_eq!(envelope["data"]["mutation_caused_warning"], false);
-}
-
-#[tokio::test]
-async fn patch_filter_unknown_view_returns_404_with_error() {
-    let (directory, state) = temp_project();
-    let root = directory.path().to_path_buf();
-    let original = "views:\n  - id: board\n    type: board\n    field: status\n";
-    write_views(&root, original);
-
-    let response = patch(
-        state,
-        "/api/views/no-such-view",
-        json!({ "clauses": [{ "kind": "raw", "raw": "status=open" }] }),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
-
-    let envelope = body_json(response).await;
-    assert!(envelope["error"].is_string());
-}
-
-#[tokio::test]
-async fn patch_filter_with_unknown_field_saves_with_warning() {
-    let (directory, state) = temp_project();
-    let root = directory.path().to_path_buf();
-    write_views(
-        &root,
-        "views:\n  - id: board\n    type: board\n    field: status\n",
-    );
-
-    // References a field absent from the schema: parses, fails cross-file
-    // validation — save-with-warning, written and surfaced.
-    let response = patch(
-        state,
-        "/api/views/board",
-        json!({ "clauses": [
-            { "kind": "comparison", "field": "nonexistent", "operator": "equal", "value": "x" }
-        ] }),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let envelope = body_json(response).await;
-    assert_eq!(envelope["data"]["mutation_caused_warning"], true);
-    assert!(!envelope["diagnostics"].as_array().unwrap().is_empty());
-}
-
-// ── Preview (GET /api/views/:id?filter=) ─────────────────────────────
-
-#[tokio::test]
-async fn preview_filters_view_without_writing() {
-    let (directory, state) = temp_project();
-    let root = directory.path().to_path_buf();
-    write_item(&root, "task-open", "---\nstatus: open\n---\n");
-    write_item(&root, "task-done", "---\nstatus: done\n---\n");
-    write_views(
-        &root,
-        "views:\n  - id: t\n    type: table\n    display:\n      fields: [id, status]\n",
-    );
-
-    let uri = format!(
-        "/api/views/t{}",
-        filter_param(json!([
-            { "kind": "comparison", "field": "status", "operator": "equal", "value": "done" }
-        ]))
-    );
-    let response = get(state, &uri).await;
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let envelope = body_json(response).await;
-    let rows = envelope["data"]["view"]["rows"]
-        .as_array()
-        .expect("rows array");
-    assert_eq!(rows.len(), 1, "ad-hoc filter should keep only done items");
-    assert_eq!(rows[0]["id"], "task-done");
-}
-
-#[tokio::test]
-async fn preview_with_unknown_field_is_unrenderable() {
-    let (directory, state) = temp_project();
-    let root = directory.path().to_path_buf();
-    write_views(
-        &root,
-        "views:\n  - id: t\n    type: table\n    display:\n      fields: [id, status]\n",
-    );
-
-    let uri = format!(
-        "/api/views/t{}",
-        filter_param(json!([
-            { "kind": "comparison", "field": "nope", "operator": "equal", "value": "x" }
-        ]))
-    );
-    let response = get(state, &uri).await;
+    let response = get(state, "/api/views/t").await;
     // Unrenderable (tier 2) is a 200 with no data + the diagnostic.
     assert_eq!(response.status(), StatusCode::OK);
 
@@ -378,22 +240,16 @@ async fn preview_with_unknown_field_is_unrenderable() {
 /// into the unrenderable tier. The rows still come back, with the
 /// warning riding along in `diagnostics`.
 #[tokio::test]
-async fn preview_with_unmatchable_value_still_renders_with_a_warning() {
+async fn filter_with_unmatchable_value_still_renders_with_a_warning() {
     let (directory, state) = temp_project();
     let root = directory.path().to_path_buf();
     write_views(
         &root,
-        "views:\n  - id: t\n    type: table\n    display:\n      fields: [id, status]\n",
+        "views:\n  - id: t\n    type: table\n    display:\n      fields: [id, status]\n    where:\n      - \"status=nonsense\"\n",
     );
     write_item(&root, "task-open", "---\nstatus: open\n---\n");
 
-    let uri = format!(
-        "/api/views/t{}",
-        filter_param(json!([
-            { "kind": "comparison", "field": "status", "operator": "equal", "value": "nonsense" }
-        ]))
-    );
-    let response = get(state, &uri).await;
+    let response = get(state, "/api/views/t").await;
     assert_eq!(response.status(), StatusCode::OK);
 
     let envelope = body_json(response).await;
@@ -413,148 +269,6 @@ async fn preview_with_unmatchable_value_still_renders_with_a_warning() {
             .contains("nonsense"),
         "{diagnostics:?}"
     );
-}
-
-/// Column names of a table response, for the display-role tests below.
-async fn column_names(response: axum::http::Response<Body>) -> Vec<String> {
-    let envelope = body_json(response).await;
-    envelope["data"]["view"]["columns"]
-        .as_array()
-        .expect("columns array")
-        .iter()
-        .map(|column| column["name"].as_str().unwrap().to_owned())
-        .collect()
-}
-
-#[tokio::test]
-async fn display_override_with_stale_field_drops_it() {
-    let (directory, state) = temp_project();
-    let root = directory.path().to_path_buf();
-    write_views(
-        &root,
-        "views:\n  - id: t\n    type: table\n    display:\n      fields: [id, status]\n",
-    );
-
-    // A stored override can outlive its field. The stale name must be
-    // dropped at extraction (not panic, not 422 — the override as a
-    // whole is well-formed); the surviving names still apply.
-    let uri = format!(
-        "/api/views/t?display={}",
-        encode(r#"{"fields":["ghost","status"]}"#)
-    );
-    let response = get(state, &uri).await;
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(column_names(response).await, vec!["status"]);
-}
-
-#[tokio::test]
-async fn preview_keeps_other_views_diagnostics() {
-    let (directory, state) = temp_project();
-    let root = directory.path().to_path_buf();
-    write_item(&root, "task-open", "---\nstatus: open\n---\n");
-    // A second view with a broken field reference: its diagnostic must
-    // survive the preview ("always show all"), pinned to `broken`, not `t`.
-    write_views(
-        &root,
-        "views:\n  - id: t\n    type: table\n    display:\n      fields: [id, status]\n  - id: broken\n    type: board\n    field: nope\n",
-    );
-
-    let uri = format!(
-        "/api/views/t{}",
-        filter_param(json!([
-            { "kind": "comparison", "field": "status", "operator": "equal", "value": "open" }
-        ]))
-    );
-    let response = get(state, &uri).await;
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let envelope = body_json(response).await;
-    assert!(envelope.get("data").is_some(), "previewed view renders");
-    let diagnostics = envelope["diagnostics"].as_array().unwrap();
-    assert!(
-        !diagnostics.is_empty(),
-        "the other view's diagnostic must not vanish during preview"
-    );
-}
-
-#[tokio::test]
-async fn preview_replaces_stale_persisted_filter_diagnostics() {
-    let (directory, state) = temp_project();
-    let root = directory.path().to_path_buf();
-    write_item(&root, "task-open", "---\nstatus: open\n---\n");
-    // The persisted filter is broken (unknown field) — normally tier-2
-    // unrenderable. A valid draft replaces it, so the preview renders and
-    // the stale diagnostic about the persisted clause is gone.
-    write_views(
-        &root,
-        "views:\n  - id: t\n    type: table\n    display:\n      fields: [id, status]\n    where:\n      - \"nonexistent=x\"\n",
-    );
-
-    let uri = format!(
-        "/api/views/t{}",
-        filter_param(json!([
-            { "kind": "comparison", "field": "status", "operator": "equal", "value": "open" }
-        ]))
-    );
-    let response = get(state, &uri).await;
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let envelope = body_json(response).await;
-    let rows = envelope["data"]["view"]["rows"]
-        .as_array()
-        .expect("rows array");
-    assert_eq!(
-        rows.len(),
-        1,
-        "draft filter applies in place of the broken one"
-    );
-    assert!(
-        envelope["diagnostics"].as_array().unwrap().is_empty(),
-        "no stale diagnostic about the replaced persisted clause"
-    );
-}
-
-#[tokio::test]
-async fn preview_with_malformed_filter_returns_422() {
-    let (directory, state) = temp_project();
-    let root = directory.path().to_path_buf();
-    write_views(
-        &root,
-        "views:\n  - id: t\n    type: table\n    display:\n      fields: [id, status]\n",
-    );
-
-    let uri = format!("/api/views/t?filter={}", encode("not json"));
-    let response = get(state, &uri).await;
-    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
-
-    let envelope = body_json(response).await;
-    assert!(envelope["error"].is_string());
-}
-
-#[tokio::test]
-async fn patch_filter_with_comma_member_returns_422_and_writes_nothing() {
-    // A comma inside an `in` member cannot be represented in the clause
-    // text (members are comma-separated, with no escaping): the
-    // serializer refuses it, the endpoint maps that to a hard 422, and
-    // the file stays exactly as it was.
-    let (directory, state) = temp_project();
-    let root = directory.path().to_path_buf();
-    let original = "views:\n  - id: board\n    type: board\n    field: status\n";
-    write_views(&root, original);
-
-    let response = patch(
-        state,
-        "/api/views/board",
-        json!({ "clauses": [
-            { "kind": "comparison", "field": "status", "operator": "in",
-              "values": ["needs review, blocked", "done"] }
-        ] }),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
-
-    let envelope = body_json(response).await;
-    assert!(envelope["error"].is_string());
 }
 
 // ── Update (PUT /api/views/:id) ──────────────────────────────────────
@@ -909,53 +623,35 @@ async fn get_view_definition_works_with_a_broken_schema() {
     assert_eq!(envelope["data"]["definition"]["type"], "board");
 }
 
-// ── Seed (GET /api/views/:id/filter) ─────────────────────────────────
-
 #[tokio::test]
-async fn get_view_filter_decomposes_persisted_clauses() {
+async fn put_filter_with_comma_member_returns_422_and_writes_nothing() {
+    // A comma inside an `in` member cannot be represented in the clause
+    // text (members are comma-separated, with no escaping): the
+    // serializer refuses it, the endpoint maps that to a hard 422, and
+    // the file stays exactly as it was.
     let (directory, state) = temp_project();
     let root = directory.path().to_path_buf();
-    write_views(
-        &root,
-        "views:\n  - id: board\n    type: board\n    field: status\n    where:\n      - \"status=open\"\n      - \"status in open,in_progress\"\n      - \"status not in done\"\n      - \"parent.status=done\"\n",
-    );
+    let original = "views:\n  - id: board\n    type: board\n    field: status\n";
+    write_views(&root, original);
 
-    let response = get(state, "/api/views/board/filter").await;
-    assert_eq!(response.status(), StatusCode::OK);
+    let response = put(
+        state,
+        "/api/views/board",
+        json!({
+            "definition": { "type": "board", "field": "status" },
+            "filter": [
+                { "kind": "comparison", "field": "status", "operator": "in",
+                  "values": ["needs review, blocked", "done"] }
+            ]
+        }),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
 
     let envelope = body_json(response).await;
-    let clauses = envelope["data"].as_array().expect("clauses array");
-    assert_eq!(clauses.len(), 4);
-    // A single comparison decomposes to a guided condition.
-    assert_eq!(clauses[0]["kind"], "comparison");
-    assert_eq!(clauses[0]["field"], "status");
-    assert_eq!(clauses[0]["operator"], "equal");
-    assert_eq!(clauses[0]["value"], "open");
-    // A membership test folds back into one condition carrying its members as
-    // a list, with the scalar slot null.
-    assert_eq!(clauses[1]["kind"], "comparison");
-    assert_eq!(clauses[1]["field"], "status");
-    assert_eq!(clauses[1]["operator"], "in");
-    assert!(clauses[1]["value"].is_null());
-    assert_eq!(clauses[1]["values"][0], "open");
-    assert_eq!(clauses[1]["values"][1], "in_progress");
-    // A one-member `not in` keeps its operator rather than collapsing to `!=`.
-    assert_eq!(clauses[2]["operator"], "not_in");
-    assert_eq!(clauses[2]["values"][0], "done");
-    // A cross-relation reference stays raw (guided rows are local-only).
-    assert_eq!(clauses[3]["kind"], "raw");
-    assert_eq!(clauses[3]["raw"], "parent.status=done");
-}
-
-#[tokio::test]
-async fn get_view_filter_unknown_view_returns_404() {
-    let (directory, state) = temp_project();
-    let root = directory.path().to_path_buf();
-    write_views(
-        &root,
-        "views:\n  - id: board\n    type: board\n    field: status\n",
+    assert!(envelope["error"].is_string());
+    assert_eq!(
+        fs::read_to_string(root.join(".workdown/views.yaml")).unwrap(),
+        original
     );
-
-    let response = get(state, "/api/views/no-such-view/filter").await;
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }

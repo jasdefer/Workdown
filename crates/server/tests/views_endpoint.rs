@@ -147,30 +147,3 @@ async fn unknown_view_id_returns_404_with_empty_body() {
     // loaded for navigation.
     assert!(bytes.is_empty(), "404 body should be empty, got {bytes:?}");
 }
-
-#[tokio::test]
-async fn display_override_replaces_table_columns() {
-    let app = router(fixture_state());
-    // {"fields":["id","status"]} — overrides the view's configured columns.
-    let encoded = "%7B%22fields%22%3A%5B%22id%22%2C%22status%22%5D%7D";
-    let response = app
-        .oneshot(
-            Request::builder()
-                .uri(format!("/api/views/items-table?display={encoded}"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let envelope = body_json(response).await;
-    let columns = envelope["data"]["view"]["columns"]
-        .as_array()
-        .expect("columns");
-    let column_names: Vec<&str> = columns
-        .iter()
-        .map(|column| column["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(column_names, vec!["id", "status"]);
-}

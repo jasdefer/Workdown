@@ -10,7 +10,6 @@
 // error). Save-with-warning successes return `data` + `diagnostics` with
 // no `error`. See the server's `envelope.rs` for the full contract.
 
-import type { Clause } from './generated/Clause';
 import type { CreateItem } from './generated/CreateItem';
 import type { CreateItemResult } from './generated/CreateItemResult';
 import type { CreateField } from './generated/CreateField';
@@ -37,7 +36,6 @@ import type { RulePreview } from './generated/RulePreview';
 import type { SchemaData } from './generated/SchemaData';
 import type { SchemaDefinitionData } from './generated/SchemaDefinitionData';
 import type { SchemaMutationResult } from './generated/SchemaMutationResult';
-import type { SetViewFilter } from './generated/SetViewFilter';
 import type { StartTimer } from './generated/StartTimer';
 import type { TimerMode } from './generated/TimerMode';
 import type { TimerStartOutcome } from './generated/TimerStartOutcome';
@@ -122,32 +120,8 @@ export const PROJECT_LOGO_URL = `${PROJECT_URL}/logo`;
 
 export const api = {
 	getViews: () => request<ViewSummary[]>('GET', '/api/views'),
-	/**
-	 * Fetch a view's data. `filter` is a JSON array of structured clauses
-	 * (already serialized) for a "for right now" preview: the server
-	 * extracts with those clauses instead of the persisted `where:`, and
-	 * writes nothing. `display` is a JSON object of display roles for a
-	 * per-session override — set roles take highest precedence; nothing
-	 * is persisted.
-	 */
-	getView: (id: string, filter?: string, display?: string) => {
-		const params = new URLSearchParams();
-		if (filter !== undefined) params.set('filter', filter);
-		if (display !== undefined) params.set('display', display);
-		const query = params.toString();
-		return request<ViewPage>(
-			'GET',
-			`/api/views/${encodeURIComponent(id)}${query ? `?${query}` : ''}`
-		);
-	},
-	/** The view's persisted filter, decomposed into the editor's clause shape. */
-	getViewFilter: (id: string) =>
-		request<Clause[]>('GET', `/api/views/${encodeURIComponent(id)}/filter`),
-	/** Persist a view's filter (structured clauses) to `views.yaml`. */
-	patchViewFilter: (id: string, clauses: Clause[]) =>
-		request<ViewMutationResult>('PATCH', `/api/views/${encodeURIComponent(id)}`, {
-			clauses
-		} satisfies SetViewFilter),
+	/** Fetch a view's data, as `views.yaml` defines the view. */
+	getView: (id: string) => request<ViewPage>('GET', `/api/views/${encodeURIComponent(id)}`),
 	/**
 	 * Create a view. `name` is slugged to the id server-side; `definition`
 	 * is the kind + slots (no id); `filter` and `sort` are the optional

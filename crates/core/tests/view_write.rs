@@ -1,5 +1,5 @@
 //! Integration tests for the view-write operations (`add_view`,
-//! `create_view`, `set_view_filter`, `update_view`, `delete_view`).
+//! `create_view`, `update_view`, `delete_view`).
 //!
 //! Each test builds a throwaway project, mutates `views.yaml` through the
 //! public operations, and asserts on the outcome and the files on disk.
@@ -13,7 +13,7 @@ use workdown_core::model::schema::Severity;
 use workdown_core::model::views::Views;
 use workdown_core::mutation_data::ViewDefinition;
 use workdown_core::operations::view_write::{
-    add_view, create_view, delete_view, set_view_filter, update_view, ViewWriteError,
+    add_view, create_view, delete_view, update_view, ViewWriteError, ViewWriteOutcome,
 };
 use workdown_core::parser::config::load_config;
 use workdown_core::parser::views::load_views;
@@ -308,48 +308,42 @@ fn create_view_blank_name_errors_without_writing() {
     assert!(!root.join(".workdown/views.yaml").exists());
 }
 
-// ── set_view_filter ──────────────────────────────────────────────
+// ── update_view: what a filter write checks ──────────────────────
 
-#[test]
-fn set_view_filter_updates_where() {
-    let (_dir, root, config) = setup();
-    write_views(
-        &root,
-        "views:\n  - id: board\n    type: board\n    field: status\n",
-    );
-
-    // Structured conditions, to exercise the serializer end to end.
-    let outcome = set_view_filter(
-        &config,
-        &root,
-        "board",
-        &[
-            condition("status", Operator::Equal, Some("open")),
-            condition("title", Operator::Contains, Some("fix")),
-        ],
+/// Replace only the filter of the fixture's `board` view: the same
+/// definition goes back in, so a test's outcome is the filter's doing.
+fn replace_filter(
+    config: &Config,
+    root: &Path,
+    view_id: &str,
+    clauses: &[Clause],
+) -> Result<ViewWriteOutcome, ViewWriteError> {
+    update_view(
+        config,
+        root,
+        view_id,
+        None,
+        definition(
+            "type: board
+field: status
+",
+        ),
+        clauses,
+        &[],
     )
-    .unwrap();
-
-    assert_eq!(outcome.view_id, "board");
-    assert!(!outcome.mutation_caused_warning);
-    let reloaded = load_views(&root.join(".workdown/views.yaml")).unwrap();
-    assert_eq!(
-        reloaded.views[0].where_clauses,
-        vec!["status=open", "title~fix"]
-    );
 }
 
 /// A membership condition reaches `views.yaml` as `in` / `not in`, with the
 /// comma-join happening in the serializer and nowhere else.
 #[test]
-fn set_view_filter_writes_membership_clauses() {
+fn update_view_filter_writes_membership_clauses() {
     let (_dir, root, config) = setup();
     write_views(
         &root,
         "views:\n  - id: board\n    type: board\n    field: status\n",
     );
 
-    let outcome = set_view_filter(
+    let outcome = replace_filter(
         &config,
         &root,
         "board",
@@ -372,12 +366,12 @@ fn set_view_filter_writes_membership_clauses() {
 /// outright — the guided builder cannot produce one, so it is a malformed
 /// request rather than a filter to save with a warning.
 #[test]
-fn set_view_filter_rejects_operand_arity_mismatch_without_writing() {
+fn update_view_filter_rejects_operand_arity_mismatch_without_writing() {
     let (_dir, root, config) = setup();
     let source = "views:\n  - id: board\n    type: board\n    field: status\n";
     write_views(&root, source);
 
-    let error = set_view_filter(
+    let error = replace_filter(
         &config,
         &root,
         "board",
@@ -393,51 +387,7 @@ fn set_view_filter_rejects_operand_arity_mismatch_without_writing() {
 }
 
 #[test]
-fn set_view_filter_replaces_previous_where() {
-    let (_dir, root, config) = setup();
-    write_views(
-        &root,
-        "views:\n  - id: board\n    type: board\n    field: status\n    where:\n      - \"status=done\"\n",
-    );
-
-    set_view_filter(&config, &root, "board", &[raw("status=open")]).unwrap();
-
-    let reloaded = load_views(&root.join(".workdown/views.yaml")).unwrap();
-    assert_eq!(reloaded.views[0].where_clauses, vec!["status=open"]);
-}
-
-#[test]
-fn set_view_filter_empty_clears_where() {
-    let (_dir, root, config) = setup();
-    write_views(
-        &root,
-        "views:\n  - id: board\n    type: board\n    field: status\n    where:\n      - \"status=done\"\n",
-    );
-
-    set_view_filter(&config, &root, "board", &[]).unwrap();
-
-    let reloaded = load_views(&root.join(".workdown/views.yaml")).unwrap();
-    assert!(reloaded.views[0].where_clauses.is_empty());
-    assert!(
-        !read_views(&root).contains("where:"),
-        "empty where should not be emitted"
-    );
-}
-
-#[test]
-fn set_view_filter_unknown_view_errors_without_writing() {
-    let (_dir, root, config) = setup();
-    let original = "views:\n  - id: board\n    type: board\n    field: status\n";
-    write_views(&root, original);
-
-    let error = set_view_filter(&config, &root, "nope", &[raw("status=open")]).unwrap_err();
-
-    assert!(matches!(error, ViewWriteError::ViewNotFound { id } if id == "nope"));
-    assert_eq!(read_views(&root), original, "file must be untouched");
-}
-
-#[test]
-fn set_view_filter_with_unknown_field_writes_with_warning() {
+fn update_view_filter_with_unknown_field_writes_with_warning() {
     let (_dir, root, config) = setup();
     write_views(
         &root,
@@ -446,7 +396,7 @@ fn set_view_filter_with_unknown_field_writes_with_warning() {
 
     // References a field not in the schema: parses, but fails cross-file
     // validation. Save-with-warning — written and surfaced.
-    let outcome = set_view_filter(&config, &root, "board", &[raw("nonexistent=x")]).unwrap();
+    let outcome = replace_filter(&config, &root, "board", &[raw("nonexistent=x")]).unwrap();
 
     assert!(outcome.mutation_caused_warning);
     assert!(!outcome.warnings.is_empty());
@@ -459,14 +409,14 @@ fn set_view_filter_with_unknown_field_writes_with_warning() {
 /// that can never match is caught as it is authored rather than at
 /// the next `validate`.
 #[test]
-fn set_view_filter_with_unknown_value_writes_with_warning() {
+fn update_view_filter_with_unknown_value_writes_with_warning() {
     let (_dir, root, config) = setup();
     write_views(
         &root,
         "views:\n  - id: board\n    type: board\n    field: status\n",
     );
 
-    let outcome = set_view_filter(&config, &root, "board", &[raw("status=nonsense")]).unwrap();
+    let outcome = replace_filter(&config, &root, "board", &[raw("status=nonsense")]).unwrap();
 
     assert!(outcome.mutation_caused_warning);
     assert_eq!(outcome.warnings.len(), 1, "{:?}", outcome.warnings);
@@ -484,18 +434,18 @@ fn set_view_filter_with_unknown_value_writes_with_warning() {
 /// is why this path loads it. The same clause is clean or not
 /// depending on whether the item exists.
 #[test]
-fn set_view_filter_checks_item_ids_against_the_store() {
+fn update_view_filter_checks_item_ids_against_the_store() {
     let (_dir, root, config) = setup();
     write_views(
         &root,
         "views:\n  - id: board\n    type: board\n    field: status\n",
     );
 
-    let outcome = set_view_filter(&config, &root, "board", &[raw("parent=epic-1")]).unwrap();
+    let outcome = replace_filter(&config, &root, "board", &[raw("parent=epic-1")]).unwrap();
     assert!(outcome.mutation_caused_warning, "no such item yet");
 
     write_item(&root, "epic-1");
-    let outcome = set_view_filter(&config, &root, "board", &[raw("parent=epic-1")]).unwrap();
+    let outcome = replace_filter(&config, &root, "board", &[raw("parent=epic-1")]).unwrap();
     assert!(!outcome.mutation_caused_warning);
     assert!(outcome.warnings.is_empty(), "{:?}", outcome.warnings);
 }
@@ -1062,23 +1012,4 @@ fn delete_view_removes_the_rendered_file_from_a_custom_directory() {
     delete_view(&config, &root, "only").unwrap();
 
     assert!(!root.join("rendered/views/only.md").exists());
-}
-
-#[test]
-fn set_view_filter_preserves_other_views() {
-    let (_dir, root, config) = setup();
-    write_views(
-        &root,
-        "views:\n  - id: a\n    type: board\n    field: status\n  - id: b\n    type: tree\n    field: parent\n",
-    );
-
-    set_view_filter(&config, &root, "a", &[raw("status=open")]).unwrap();
-
-    let reloaded = load_views(&root.join(".workdown/views.yaml")).unwrap();
-    assert_eq!(reloaded.views.len(), 2);
-    assert_eq!(reloaded.views[1].id, "b");
-    assert!(matches!(
-        &reloaded.views[1].kind,
-        workdown_core::model::views::ViewKind::Tree { field, .. } if field == "parent"
-    ));
 }

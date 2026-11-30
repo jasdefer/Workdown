@@ -1,16 +1,18 @@
 <!--
   Compose a view: name → kind → the slots that kind needs (field pickers
-  constrained by schema metadata) → an optional filter (reusing
-  FilterBuilder) → an optional sort (SortEditor) → Save. Save is gated
-  until the name and required slots are filled; the server re-validates
-  and any diagnostics surface.
+  constrained by schema metadata) → the optional display roles → an
+  optional filter (reusing FilterBuilder) → an optional sort (SortEditor)
+  → Save. Save is gated until the name and required slots are filled; the
+  server re-validates and any diagnostics surface.
 
   Two modes, one form. Without `initial` it creates: on save the view is
   POSTed and we navigate to it. With `initial` (the view's id plus the
   seed from `GET /api/views/{id}/definition`) it edits: the form starts
   from the persisted definition and PUTs the replacement. The name field
   seeds from the prettified id — name → id is lossy — and is sent only
-  when actually changed, so an untouched name never causes a rename.
+  when actually changed, so an untouched name never causes a rename. Edit mode also
+  carries the one destructive action on a view, Delete, behind a
+  confirmation.
 -->
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
@@ -22,10 +24,19 @@
 	import { api } from '$lib/api/client';
 	import { schemaStore } from '$lib/stores/schema.svelte';
 	import { sectionNames } from '$lib/ui/viewNavEntries';
+	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
 	import FilterBuilder from '$lib/filters/FilterBuilder.svelte';
 	import GanttInput from './GanttInput.svelte';
 	import MetricRowsEditor from './MetricRowsEditor.svelte';
 	import SortEditor from './SortEditor.svelte';
+	import {
+		COLOR_NONE,
+		displayPayload,
+		roleOptions,
+		seedDisplay,
+		textRoleCandidates,
+		type DisplaySeed
+	} from './displayRoles';
 	import { prettifyId } from './prettify';
 	import { viewHref } from './viewLink';
 	import {
@@ -35,7 +46,6 @@
 		VIEW_KIND_CONTROLS,
 		WEEKDAYS,
 		isDefinitionComplete,
-		isRecord,
 		kindLabel,
 		slotOptions
 	} from './viewKinds';
@@ -54,36 +64,26 @@
 
 	/**
 	 * Split a persisted flat definition into the form's working parts:
-	 * the kind, the editable slots (with `display.fields` folded into the
-	 * form-local `columns` slot), and the display roles the form does not
-	 * edit (title, subtitle, color) — carried through untouched so an
-	 * edit round-trip never drops what was set by hand in `views.yaml`.
-	 * An explicitly empty `fields: []` (the documented "show no fields"
-	 * override, distinct from unset) is not editable as columns either;
-	 * it stays in the carried-through part so it survives a save. The
-	 * filter and the sort are not in here: they arrive structured beside
-	 * the definition, never inside it.
+	 * the kind, the navigation section, the kind's slots, and the display
+	 * roles (`displayRoles.ts` owns how the `display:` block is read and
+	 * written back). The filter and the sort are not in here: they
+	 * arrive structured beside the definition, never inside it.
 	 */
 	function seedFromDefinition(source: Record<string, unknown> | undefined): {
 		kind: ViewType;
 		section: string;
 		slots: Record<string, unknown>;
-		displayRest: Record<string, unknown>;
+		display: DisplaySeed;
 	} {
-		if (source === undefined) return { kind: 'board', section: '', slots: {}, displayRest: {} };
-		const { type, display, section, ...slots } = source;
-		const displayRecord = isRecord(display) ? display : {};
-		const { fields, ...displayRest } = displayRecord;
-		if (Array.isArray(fields) && fields.length > 0) {
-			slots.columns = fields;
-		} else if (Array.isArray(fields)) {
-			(displayRest as Record<string, unknown>).fields = fields;
+		if (source === undefined) {
+			return { kind: 'board', section: '', slots: {}, display: seedDisplay(undefined) };
 		}
+		const { type, display, section, ...slots } = source;
 		return {
 			kind: type as ViewType,
 			section: typeof section === 'string' ? section : '',
 			slots,
-			displayRest
+			display: seedDisplay(display)
 		};
 	}
 
@@ -102,7 +102,9 @@
 	let name = $state(initialName);
 	let kind = $state<ViewType>(seeded.kind);
 	let definition = $state<Record<string, unknown>>(seeded.slots);
-	const displayRest = seeded.displayRest;
+	// Kind-independent: a kind switch resets the slots and leaves the
+	// display roles alone.
+	let displayDraft = $state(seeded.display.draft);
 	let filterClauses = $state<Clause[]>(initialFilter);
 	// Kind-independent like the filter and the display roles, so a kind
 	// switch (which resets the slots) leaves the sort keys alone.
@@ -116,6 +118,9 @@
 	const knownSections = $derived(sectionNames(page.data.views ?? []));
 	let saving = $state(false);
 	let error = $state<string | null>(null);
+	let deleting = $state(false);
+	let confirmingDelete = $state(false);
+	let deleteButton = $state<HTMLButtonElement>();
 
 	onMount(() => {
 		void schemaStore.load();
@@ -123,6 +128,23 @@
 
 	const controls = $derived(VIEW_KIND_CONTROLS[kind]);
 	const complete = $derived(name.trim() !== '' && isDefinitionComplete(kind, definition));
+
+	// What the display roles can name: the text roles and `fields` take
+	// any field and the virtual `id`; the tint needs a color field.
+	const textCandidates = $derived(
+		textRoleCandidates(schemaStore.fields.map((field) => field.name))
+	);
+	const colorCandidates = $derived(
+		schemaStore.fields.filter((field) => field.field_type === 'color').map((field) => field.name)
+	);
+	const textRoles = [
+		{ key: 'title', label: 'Title' },
+		{ key: 'subtitle', label: 'Subtitle' }
+	] as const;
+	// `none` is the tint's off switch, offered by its own entry.
+	const colorOptions = $derived(
+		roleOptions(colorCandidates, displayDraft.color === COLOR_NONE ? '' : displayDraft.color)
+	);
 
 	function scalar(key: string): string {
 		return typeof definition[key] === 'string' ? definition[key] : '';
@@ -150,8 +172,8 @@
 	// A kind switch resets the slots; a freshly mounted `MetricRowsEditor`
 	// or `GanttInput` re-seeds its own part of the definition. Returning
 	// to the seeded kind restores the persisted slots, so browsing other
-	// kinds and coming back never loses them. The unedited display roles
-	// are kept either way — they are kind-independent.
+	// kinds and coming back never loses them. The display roles are kept
+	// either way — they are kind-independent.
 	function chooseKind(next: ViewType): void {
 		kind = next;
 		definition = next === seeded.kind ? { ...seeded.slots } : {};
@@ -171,16 +193,13 @@
 	async function save(): Promise<void> {
 		saving = true;
 		error = null;
-		// The form keeps `columns` as a flat slot for editing ergonomics;
-		// on the wire it is the `fields` display role inside `display:` —
-		// merged over the roles the form doesn't edit.
-		const { columns, ...slots } = definition;
-		const payload: Record<string, unknown> = { type: kind, ...slots };
-		const display: Record<string, unknown> = { ...displayRest };
-		if (Array.isArray(columns) && columns.length > 0) {
-			display.fields = columns;
-		}
-		if (Object.keys(display).length > 0) {
+		const payload: Record<string, unknown> = { type: kind, ...definition };
+		const display = displayPayload(
+			displayDraft,
+			seeded.display.keepEmptyFields,
+			seeded.display.rest
+		);
+		if (display !== undefined) {
 			payload.display = display;
 		}
 		// An emptied field means "no section": the slot is left out, since
@@ -215,6 +234,21 @@
 				invalidateAll: true
 			});
 		}
+	}
+
+	// ── Delete ──────────────────────────────────────────────────────────
+
+	async function deleteView(viewId: string): Promise<void> {
+		deleting = true;
+		error = null;
+		const result = await api.deleteView(viewId);
+		deleting = false;
+		if (result.error !== undefined) {
+			error = result.error;
+			return;
+		}
+		// The view is gone: leave its form and refresh the navigation list.
+		await goto('/', { invalidateAll: true });
 	}
 </script>
 
@@ -266,27 +300,6 @@
 					{/each}
 				</select>
 			</label>
-		{:else if control.control === 'fieldList'}
-			<div class="row">
-				<span class="label">{control.label}{control.optional ? '' : ' *'}</span>
-				<select
-					multiple
-					size={Math.min(schemaStore.fields.length + 1, 8)}
-					onchange={(event) => {
-						setSlot(
-							control.key,
-							[...event.currentTarget.selectedOptions].map((o) => o.value)
-						);
-					}}
-				>
-					<option value="id" selected={list(control.key).includes('id')}>id</option>
-					{#each schemaStore.fields as field (field.name)}
-						<option value={field.name} selected={list(control.key).includes(field.name)}
-							>{field.name}</option
-						>
-					{/each}
-				</select>
-			</div>
 		{:else if control.control === 'aggregate'}
 			<label class="row">
 				<span class="label">{control.label} *</span>
@@ -353,6 +366,56 @@
 	{/each}
 
 	<div class="cross-cutting-section">
+		<span class="label">Display (optional)</span>
+		<p class="hint">
+			What an item shows in this view. A role left on default follows the project's
+			<code>defaults.display</code>.
+		</p>
+		<div class="roles">
+			{#each textRoles as role (role.key)}
+				<label class="row">
+					<span class="label">{role.label}</span>
+					<select bind:value={displayDraft[role.key]}>
+						<option value="">— default —</option>
+						{#each roleOptions(textCandidates, displayDraft[role.key]) as option (option)}
+							<option value={option}>{option}</option>
+						{/each}
+					</select>
+				</label>
+			{/each}
+			{#if colorOptions.length > 0 || displayDraft.color !== ''}
+				<label class="row">
+					<span class="label">Color</span>
+					<select bind:value={displayDraft.color}>
+						<option value="">— default —</option>
+						<option value={COLOR_NONE}>None (no tint)</option>
+						{#each colorOptions as option (option)}
+							<option value={option}>{option}</option>
+						{/each}
+					</select>
+				</label>
+			{/if}
+		</div>
+		<div class="row">
+			<span class="label">Fields</span>
+			<select
+				multiple
+				size={Math.min(textCandidates.length, 8)}
+				onchange={(event) => {
+					displayDraft.fields = [...event.currentTarget.selectedOptions].map(
+						(option) => option.value
+					);
+				}}
+			>
+				{#each textCandidates as option (option)}
+					<option value={option} selected={displayDraft.fields.includes(option)}>{option}</option>
+				{/each}
+			</select>
+			<span class="hint">None selected = the default fields.</span>
+		</div>
+	</div>
+
+	<div class="cross-cutting-section">
 		<span class="label">Filter (optional)</span>
 		<FilterBuilder
 			initialClauses={initialFilter}
@@ -385,8 +448,35 @@
 			{/if}
 		</button>
 		<a class="cancel" href={initial !== undefined ? viewHref(initial.id) : '/'}>Cancel</a>
+		{#if initial !== undefined}
+			<button
+				type="button"
+				class="delete"
+				disabled={deleting || saving}
+				bind:this={deleteButton}
+				onclick={() => (confirmingDelete = true)}
+			>
+				{deleting ? 'Deleting…' : 'Delete view'}
+			</button>
+		{/if}
 	</div>
 </div>
+
+{#if initial !== undefined && confirmingDelete && deleteButton !== undefined}
+	{@const viewId = initial.id}
+	<ConfirmDialog
+		anchor={deleteButton}
+		title="Delete view '{viewId}'?"
+		body="This removes the view from views.yaml."
+		confirmLabel="Delete"
+		destructive
+		onconfirm={() => {
+			confirmingDelete = false;
+			void deleteView(viewId);
+		}}
+		oncancel={() => (confirmingDelete = false)}
+	/>
+{/if}
 
 <style>
 	.view-form {
@@ -471,6 +561,40 @@
 	.cancel {
 		color: var(--color-fg-muted);
 		font-size: var(--text-sm);
+	}
+
+	/* The destructive action sits apart from Save and Cancel, at the far
+	   end of the row, and reads as a quiet link until it is pointed at. */
+	.delete {
+		margin-left: auto;
+		background: none;
+		border: none;
+		padding: 0;
+		color: var(--color-fg-muted);
+		font-size: var(--text-sm);
+		cursor: pointer;
+	}
+
+	.delete:hover {
+		color: var(--color-error-fg);
+		text-decoration: underline;
+	}
+
+	.delete:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+
+	.roles {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+		gap: var(--space-3);
+	}
+
+	.hint {
+		color: var(--color-fg-muted);
+		font-size: var(--text-sm);
+		margin: 0;
 	}
 
 	.error {

@@ -52,8 +52,8 @@ use workdown_core::model::WorkItemId;
 use workdown_core::mutation_data::{
     CreateField, CreateItem, CreateItemResult, CreateView, DefaultWrite, FieldDefinitionWrite,
     FieldMutation, FieldMutationResult, FieldPreview, FieldUsage, PreviewField, PreviewRule,
-    ReorderFields, RuleDefinitionWrite, RulePreview, SchemaMutationResult, SetViewFilter,
-    UpdateView, ViewDefinition, ViewMutationResult,
+    ReorderFields, RuleDefinitionWrite, RulePreview, SchemaMutationResult, UpdateView,
+    ViewDefinition, ViewMutationResult,
 };
 use workdown_core::project_data::ProjectIdentity;
 use workdown_core::query::clause::{Clause, Condition};
@@ -242,7 +242,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // View-write contracts (POST /api/views, PATCH /api/views/:id).
     exports.add::<CreateView>();
-    exports.add::<SetViewFilter>();
     exports.add::<UpdateView>();
     exports.add::<ViewDefinition>();
     exports.add::<ViewMutationResult>();

@@ -199,10 +199,9 @@ views:
 
 Resolution per role, first match wins:
 
-1. Runtime override in the web app (the Display bar; stored per browser in localStorage — it survives reloads, but is never written to `views.yaml`).
-2. The view's own `display:` block in `views.yaml`.
-3. Project-wide `defaults.display` in `config.yaml` — define roles once instead of repeating them on every view.
-4. Per-kind hardcoded fallback: `title` → the item `id`; `fields` → every schema field in declaration order; `subtitle` → nothing; `color` → the first `color`-typed field in schema order.
+1. The view's own `display:` block in `views.yaml` (in the web app: the Display section of the view form).
+2. Project-wide `defaults.display` in `config.yaml` — define roles once instead of repeating them on every view.
+3. Per-kind hardcoded fallback: `title` → the item `id`; `fields` → every schema field in declaration order; `subtitle` → nothing; `color` → the first `color`-typed field in schema order.
 
 - Every role is optional everywhere; a view with no `display:` block inherits entirely.
 - `fields` distinguishes absent from empty: omitting the key inherits down the ladder, while an explicit `fields: []` means "show no fields" (a quiet card, a zero-column table) and shadows lower rungs like any other set value.
