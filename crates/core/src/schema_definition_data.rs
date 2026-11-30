@@ -45,8 +45,8 @@ use crate::model::duration::format_duration_seconds;
 use crate::model::schema::{
     allowed_aggregate_functions, allowed_generators, field_property_allowed, pull_allowed,
     pull_copy_fits, pull_functions, when_allowed, AggregateConfig, AggregateFunction, DefaultValue,
-    FieldDefinition, FieldProperty, FieldType, FieldTypeConfig, Generator, PullConfig, RoundMode,
-    Severity,
+    FieldDefinition, FieldProperty, FieldType, FieldTypeConfig, Generator, PullConfig, Recipe,
+    RoundMode, Severity,
 };
 use crate::parser::schema::{parse_schema_with_document, SchemaLoadError};
 use crate::project::LoadError;
@@ -544,11 +544,9 @@ impl FieldDefinitionData {
 /// The recipe the typed definition carries, as the editor edits it.
 /// The parser makes the three exclusive, so at most one is set.
 fn recipe_of(definition: &FieldDefinition) -> Option<FieldRecipe> {
-    if let Some(pull) = &definition.pull {
-        return Some(FieldRecipe::Pull(pull.clone()));
-    }
-    if let Some(when) = &definition.when {
-        return Some(FieldRecipe::When {
+    Some(match definition.recipe()? {
+        Recipe::Pull(pull) => FieldRecipe::Pull(pull.clone()),
+        Recipe::When(when) => FieldRecipe::When {
             branches: when
                 .branches
                 .iter()
@@ -557,16 +555,13 @@ fn recipe_of(definition: &FieldDefinition) -> Option<FieldRecipe> {
                     then: branch.value.to_yaml(),
                 })
                 .collect(),
-        });
-    }
-    definition
-        .compute
-        .as_ref()
-        .map(|compute| FieldRecipe::Compute {
+        },
+        Recipe::Compute(compute) => FieldRecipe::Compute {
             expression: compute.source.clone(),
             round: compute.round,
             error_on_missing: compute.error_on_missing,
-        })
+        },
+    })
 }
 
 impl FieldShape {

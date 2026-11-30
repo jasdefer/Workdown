@@ -50,7 +50,7 @@ use crate::model::diagnostic::{
     Diagnostic, FileDiagnosticKind, FilesDiagnosticKind, ItemDiagnosticKind,
 };
 use crate::model::resources::Resources;
-use crate::model::schema::{FieldDefinition, FillMechanism, Schema, Severity};
+use crate::model::schema::{FieldDefinition, FillMechanism, Recipe, Schema, Severity};
 use crate::model::{WorkItem, WorkItemId};
 use crate::parser;
 use crate::walker::targets_of;
@@ -254,6 +254,7 @@ impl Store {
             field_name,
             field_definition,
         )
+        .map(|in_charge| in_charge.mechanism())
     }
 
     /// All diagnostics collected during loading.
@@ -402,24 +403,41 @@ pub(super) fn is_leaf(
 /// The split the fill-in phase makes (the rollup owns everything above
 /// the leaves), stated once for everything that asks after the fact:
 /// the required check and the item detail.
-pub(super) fn mechanism_in_charge(
+pub(super) fn mechanism_in_charge<'schema>(
     reverse_links: &ReverseLinks,
     disabled_compute_fields: &HashSet<String>,
     item_id: &WorkItemId,
     field_name: &str,
-    field_definition: &FieldDefinition,
-) -> Option<FillMechanism> {
+    field_definition: &'schema FieldDefinition,
+) -> Option<InCharge<'schema>> {
     let rolls_up_here = field_definition
         .aggregate
         .as_ref()
         .is_some_and(|aggregate| !is_leaf(reverse_links, item_id, &aggregate.over));
     if rolls_up_here {
-        return Some(FillMechanism::Aggregate);
+        return Some(InCharge::Rollup);
     }
     if disabled_compute_fields.contains(field_name) {
         return None;
     }
-    field_definition.recipe_mechanism()
+    field_definition.recipe().map(InCharge::Recipe)
+}
+
+/// What [`mechanism_in_charge`] answers: the rollup, or the field's
+/// recipe with the configuration it was declared with, so whoever goes
+/// on to read that configuration has it in hand.
+pub(super) enum InCharge<'schema> {
+    Rollup,
+    Recipe(Recipe<'schema>),
+}
+
+impl InCharge<'_> {
+    fn mechanism(&self) -> FillMechanism {
+        match self {
+            InCharge::Rollup => FillMechanism::Aggregate,
+            InCharge::Recipe(recipe) => recipe.mechanism(),
+        }
+    }
 }
 
 /// Whether coercion recorded this item's field as written but invalid

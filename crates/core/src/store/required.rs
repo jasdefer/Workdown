@@ -25,12 +25,13 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::model::diagnostic::{Diagnostic, ItemDiagnosticKind};
-use crate::model::schema::{FieldDefinition, FillMechanism, Schema, Severity};
+use crate::model::schema::{FieldDefinition, Recipe, Schema, Severity};
 use crate::model::{WorkItem, WorkItemId};
 use crate::walker::targets_of;
 
 use super::compute;
 use super::conditional;
+use super::InCharge;
 
 /// What the check concluded about one blank required field.
 enum Finding {
@@ -116,7 +117,7 @@ fn finding(
     // the schema check and never ran: that check's schema diagnostic
     // carries the cause, so the item reports the plain blank without
     // guessing at inputs of a pass that never happened.
-    let Some(mechanism) = super::mechanism_in_charge(
+    let Some(in_charge) = super::mechanism_in_charge(
         reverse_links,
         disabled_compute_fields,
         &item.id,
@@ -128,52 +129,46 @@ fn finding(
 
     // The match is exhaustive on purpose: a new mechanism must decide
     // here what its blank-but-required story is before this compiles.
-    let cause =
-        match mechanism {
-            // The rollup owns everything above the leaves, and it found
-            // no bearers below. Nothing per-item to name.
-            FillMechanism::Aggregate => None,
-            FillMechanism::Compute => field_definition.compute.as_ref().and_then(|config| {
-                let missing_inputs = compute::missing_inputs(item, config);
-                if missing_inputs.is_empty() {
-                    None
-                } else {
-                    Some(ItemDiagnosticKind::ComputeMissingInputs {
-                        field: field_name.to_owned(),
-                        missing_inputs,
-                    })
-                }
-            }),
-            FillMechanism::Pull => {
-                let Some(pull) = &field_definition.pull else {
-                    return Finding::Report(generic);
-                };
-                let missing_inputs = pull_missing_inputs(item, pull, items);
-                if missing_inputs.is_empty() {
-                    // No incomplete link target — an unanchored root
-                    // (or a manual anchor simply not written yet).
-                    None
-                } else if pull.error_on_missing {
-                    // The pull pass already reported these very inputs
-                    // against this item — `error_on_missing` is what
-                    // asked it to. Repeating it here would say the same
-                    // thing twice; adding the generic missing-required
-                    // message instead would say it twice less usefully.
-                    return Finding::AlreadyReported;
-                } else {
-                    Some(ItemDiagnosticKind::PullMissingInputs {
-                        field: field_name.to_owned(),
-                        missing_inputs,
-                    })
-                }
-            }
-            FillMechanism::When => field_definition.when.as_ref().map(|when_config| {
-                ItemDiagnosticKind::WhenUnmatched {
+    let cause = match in_charge {
+        // The rollup owns everything above the leaves, and it found
+        // no bearers below. Nothing per-item to name.
+        InCharge::Rollup => None,
+        InCharge::Recipe(Recipe::Compute(config)) => {
+            let missing_inputs = compute::missing_inputs(item, config);
+            if missing_inputs.is_empty() {
+                None
+            } else {
+                Some(ItemDiagnosticKind::ComputeMissingInputs {
                     field: field_name.to_owned(),
-                    missing_inputs: conditional::missing_inputs(item, when_config),
-                }
-            }),
-        };
+                    missing_inputs,
+                })
+            }
+        }
+        InCharge::Recipe(Recipe::Pull(pull)) => {
+            let missing_inputs = pull_missing_inputs(item, pull, items);
+            if missing_inputs.is_empty() {
+                // No incomplete link target — an unanchored root
+                // (or a manual anchor simply not written yet).
+                None
+            } else if pull.error_on_missing {
+                // The pull pass already reported these very inputs
+                // against this item — `error_on_missing` is what
+                // asked it to. Repeating it here would say the same
+                // thing twice; adding the generic missing-required
+                // message instead would say it twice less usefully.
+                return Finding::AlreadyReported;
+            } else {
+                Some(ItemDiagnosticKind::PullMissingInputs {
+                    field: field_name.to_owned(),
+                    missing_inputs,
+                })
+            }
+        }
+        InCharge::Recipe(Recipe::When(when_config)) => Some(ItemDiagnosticKind::WhenUnmatched {
+            field: field_name.to_owned(),
+            missing_inputs: conditional::missing_inputs(item, when_config),
+        }),
+    };
 
     Finding::Report(cause.unwrap_or(generic))
 }
