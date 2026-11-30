@@ -27,6 +27,7 @@
 	import MetricRowsEditor from './MetricRowsEditor.svelte';
 	import SortEditor from './SortEditor.svelte';
 	import { prettifyId } from './prettify';
+	import { viewHref } from './viewLink';
 	import {
 		AGGREGATES,
 		BUCKETS,
@@ -210,7 +211,7 @@
 			return;
 		}
 		if (result.data) {
-			await goto(`/views/${encodeURIComponent(result.data.view_id)}`, {
+			await goto(viewHref(result.data.view_id), {
 				invalidateAll: true
 			});
 		}
@@ -383,10 +384,7 @@
 				{saving ? 'Creating…' : 'Create view'}
 			{/if}
 		</button>
-		<a
-			class="cancel"
-			href={initial !== undefined ? `/views/${encodeURIComponent(initial.id)}` : '/'}>Cancel</a
-		>
+		<a class="cancel" href={initial !== undefined ? viewHref(initial.id) : '/'}>Cancel</a>
 	</div>
 </div>
 

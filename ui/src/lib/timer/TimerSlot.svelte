@@ -24,6 +24,7 @@
 	import RecordingDot from '$lib/timer/RecordingDot.svelte';
 	import { formatClock, formatCountdown } from '$lib/timer/timerMath';
 	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
+	import { dismissOnOutside } from '$lib/ui/dismiss';
 	import { prettifyId } from '$lib/views/prettify';
 
 	interface Props {
@@ -65,18 +66,10 @@
 	// listens for it, does not close with the menu.
 	$effect(() => {
 		if (!menuOpen) return undefined;
-		const close = () => (menuOpen = false);
-		const onKeydown = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape') return;
-			event.preventDefault();
-			close();
-		};
-		document.addEventListener('click', close);
-		document.addEventListener('keydown', onKeydown);
-		return () => {
-			document.removeEventListener('click', close);
-			document.removeEventListener('keydown', onKeydown);
-		};
+		return dismissOnOutside(
+			() => undefined,
+			() => (menuOpen = false)
+		);
 	});
 
 	async function start(confirmed = false): Promise<void> {

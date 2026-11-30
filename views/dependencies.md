@@ -9,7 +9,10 @@ flowchart TD
     end
     subgraph misc-work ["Miscellaneous improvements"]
         evaluation-date-single-read["One clock read per invocation, writes included"]
+        item-delete["Delete a work item from the CLI and the web UI"]
+        item-rename-everywhere["Rename a work item in one step, also from the web UI"]
         link-picker-item-names["A link field's picker shows items under an old name"]
+        link-value-display-field["Choose what a link field shows for the items it names"]
         new-item-form-value-origin["The new-item form does not say which fields workdown fills in"]
         prepare-commit-msg-hook["Prefill terminal commits with the generated message"]
         project-load-cache["Cache the project load in the server (when it starts to hurt)"]

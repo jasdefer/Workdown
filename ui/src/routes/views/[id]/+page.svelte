@@ -24,6 +24,7 @@
 	import DisplayBar from '$lib/views/DisplayBar.svelte';
 	import ViewRenderer from '$lib/views/ViewRenderer.svelte';
 	import ViewToolbar from '$lib/views/ViewToolbar.svelte';
+	import { viewHref } from '$lib/views/viewLink';
 	import { placementStore } from '$lib/stores/placement.svelte';
 	import { selectionStore } from '$lib/stores/selection.svelte';
 	import ItemDialog from './ItemDialog.svelte';
@@ -45,7 +46,7 @@
 	// Closing the detail drops `?item=`; the param is read above, so
 	// this unmounts the chrome without touching the view's data.
 	function closeDetail(): void {
-		void goto(`/views/${encodeURIComponent(data.viewId)}`, { keepFocus: true, noScroll: true });
+		void goto(viewHref(data.viewId), { keepFocus: true, noScroll: true });
 	}
 
 	function onmutate(): void {

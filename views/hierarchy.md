@@ -6,7 +6,10 @@ Hierarchical outline following `parent` upward to roots.
   - [Decide where the burndown's time axis comes from](../workdown-items/burndown-chart-design.md) — status: to_do
 - [Miscellaneous improvements](../workdown-items/misc-work.md) — status: in_progress
   - [One clock read per invocation, writes included](../workdown-items/evaluation-date-single-read.md) — status: to_do
+  - [Delete a work item from the CLI and the web UI](../workdown-items/item-delete.md) — status: to_do
+  - [Rename a work item in one step, also from the web UI](../workdown-items/item-rename-everywhere.md) — status: to_do
   - [A link field's picker shows items under an old name](../workdown-items/link-picker-item-names.md) — status: to_do
+  - [Choose what a link field shows for the items it names](../workdown-items/link-value-display-field.md) — status: to_do
   - [The new-item form does not say which fields workdown fills in](../workdown-items/new-item-form-value-origin.md) — status: to_do
   - [Prefill terminal commits with the generated message](../workdown-items/prepare-commit-msg-hook.md) — status: to_do
   - [Cache the project load in the server (when it starts to hurt)](../workdown-items/project-load-cache.md) — status: on_hold

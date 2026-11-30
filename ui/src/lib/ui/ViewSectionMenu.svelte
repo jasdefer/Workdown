@@ -8,22 +8,23 @@
 
   Opens on click, never on hover: a menu that drops over the page while
   the pointer merely crosses the header gets in the way of the view
-  below. It closes on choosing a view, on a click or focus move outside,
-  and on Escape (which hands focus back to the pill). Arrow keys, Home
-  and End move between the entries; ArrowDown on the pill opens the menu
-  on its first entry.
+  below. It closes on choosing a view, on a click outside and on Escape
+  (`dismissOnOutside`, shared with the timer's menus), and when focus
+  moves on with Tab.
 
   The entries are plain links marked up as a list inside a disclosure,
   not ARIA `menuitem`s: they navigate, so they should stay links to
   assistive tech, open in a new tab on a middle click, and show their
-  address on hover.
+  address on hover. The keyboard reaches them with Tab like any other
+  link; there is no arrow-key handling.
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
 	import type { ViewSummary } from '$lib/api/generated/ViewSummary';
 	import { viewLabel } from '$lib/views/prettify';
+	import { viewHref } from '$lib/views/viewLink';
 	import Chip from '$lib/ui/Chip.svelte';
 	import ViewKindIcon from '$lib/ui/ViewKindIcon.svelte';
+	import { dismissOnOutside } from '$lib/ui/dismiss';
 
 	interface Props {
 		/** The section's name, as the views spell it. */
@@ -39,93 +40,42 @@
 	let open = $state(false);
 	let container = $state<HTMLDivElement>();
 	let toggle = $state<HTMLButtonElement>();
-	let list = $state<HTMLUListElement>();
 
 	const activeView = $derived(views.find((view) => view.id === activeId));
 
-	// Optional chaining rather than a comparison with `undefined`: Svelte
-	// sets a `bind:this` back to `null` when the element leaves the page,
-	// which is the state the list is in whenever the menu is closed.
-	function links(): HTMLAnchorElement[] {
-		return [...(list?.querySelectorAll<HTMLAnchorElement>('a') ?? [])];
-	}
-
-	async function openOnEntry(position: 'first' | 'last'): Promise<void> {
-		open = true;
-		await tick();
-		const entries = links();
-		entries.at(position === 'first' ? 0 : -1)?.focus();
-	}
-
-	function closeAndReturnFocus(): void {
+	// Closing removes the menu's links from the page. If one of them had
+	// focus (Escape pressed inside the menu), focus goes back to the pill
+	// instead of being dropped.
+	function close(): void {
+		const focusWasInside = container?.contains(document.activeElement) === true;
 		open = false;
-		toggle?.focus();
+		if (focusWasInside) toggle?.focus();
 	}
 
-	function onToggleKeydown(event: KeyboardEvent): void {
-		if (event.key === 'ArrowDown') {
-			event.preventDefault();
-			void openOnEntry('first');
-		} else if (event.key === 'ArrowUp') {
-			event.preventDefault();
-			void openOnEntry('last');
-		}
-	}
-
-	function onContainerKeydown(event: KeyboardEvent): void {
-		if (!open) return;
-		if (event.key === 'Escape') {
-			event.preventDefault();
-			closeAndReturnFocus();
-			return;
-		}
-		const entries = links();
-		const current = entries.indexOf(document.activeElement as HTMLAnchorElement);
-		if (current === -1) return;
-		let next: number | null = null;
-		if (event.key === 'ArrowDown') next = (current + 1) % entries.length;
-		else if (event.key === 'ArrowUp') next = (current - 1 + entries.length) % entries.length;
-		else if (event.key === 'Home') next = 0;
-		else if (event.key === 'End') next = entries.length - 1;
-		if (next === null) return;
-		event.preventDefault();
-		entries[next]?.focus();
-	}
+	$effect(() => {
+		if (!open) return undefined;
+		return dismissOnOutside(() => container, close);
+	});
 
 	// Focus leaving the pill and its menu closes the menu — this is what
 	// Tab does. `relatedTarget` is where focus goes; `null` means it left
-	// the document or landed on something unfocusable, which the pointer
-	// handler below covers.
+	// the document or landed on something unfocusable, which is a click
+	// and therefore `dismissOnOutside`'s business.
 	function onFocusOut(event: FocusEvent): void {
 		const destination = event.relatedTarget;
 		if (destination instanceof Node && container?.contains(destination) !== true) {
 			open = false;
 		}
 	}
-
-	function onWindowPointerDown(event: PointerEvent): void {
-		if (!open) return;
-		if (event.target instanceof Node && container?.contains(event.target) === true) return;
-		open = false;
-	}
 </script>
 
-<svelte:window onpointerdown={onWindowPointerDown} />
-
-<div
-	class="section-menu"
-	bind:this={container}
-	onkeydown={onContainerKeydown}
-	onfocusout={onFocusOut}
-	role="presentation"
->
+<div class="section-menu" bind:this={container} onfocusout={onFocusOut}>
 	<button
 		type="button"
 		class="section-toggle"
 		aria-expanded={open}
 		bind:this={toggle}
 		onclick={() => (open = !open)}
-		onkeydown={onToggleKeydown}
 	>
 		<Chip active={activeView !== undefined} interactive>
 			<span class="toggle-content">
@@ -141,12 +91,12 @@
 	</button>
 
 	{#if open}
-		<ul class="section-views" bind:this={list} aria-label={`${name} views`}>
+		<ul class="section-views" aria-label={`${name} views`}>
 			{#each views as view (view.id)}
 				<li>
 					<a
 						class="section-view"
-						href={`/views/${encodeURIComponent(view.id)}`}
+						href={viewHref(view.id)}
 						aria-current={view.id === activeId ? 'page' : undefined}
 						onclick={() => (open = false)}
 					>

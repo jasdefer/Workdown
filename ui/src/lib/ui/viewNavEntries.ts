@@ -35,9 +35,5 @@ export function viewNavEntries(views: ViewSummary[]): ViewNavEntry[] {
 
 /** The section names in use, in the order the navigation shows them. */
 export function sectionNames(views: ViewSummary[]): string[] {
-	const names: string[] = [];
-	for (const view of views) {
-		if (view.section !== null && !names.includes(view.section)) names.push(view.section);
-	}
-	return names;
+	return viewNavEntries(views).flatMap((entry) => (entry.type === 'section' ? [entry.name] : []));
 }

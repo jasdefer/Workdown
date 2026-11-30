@@ -21,6 +21,7 @@
 	import { page } from '$app/state';
 	import type { ViewSummary } from '$lib/api/generated/ViewSummary';
 	import { viewLabel } from '$lib/views/prettify';
+	import { viewHref } from '$lib/views/viewLink';
 	import Chip from '$lib/ui/Chip.svelte';
 	import ViewKindIcon from '$lib/ui/ViewKindIcon.svelte';
 	import ViewSectionMenu from '$lib/ui/ViewSectionMenu.svelte';
@@ -42,13 +43,11 @@
 		{#if entry.type === 'section'}
 			<ViewSectionMenu name={entry.name} views={entry.views} {activeId} />
 		{:else if entry.type === 'view'}
+			<!-- Spelled out rather than a bare `:else`: the lint's Svelte
+			     parser only narrows `entry` on an explicit comparison. -->
 			{@const view = entry.view}
 			{@const isActive = view.id === activeId}
-			<a
-				class="view-link"
-				href={`/views/${encodeURIComponent(view.id)}`}
-				aria-current={isActive ? 'page' : undefined}
-			>
+			<a class="view-link" href={viewHref(view.id)} aria-current={isActive ? 'page' : undefined}>
 				<Chip active={isActive} interactive>
 					<span class="link-content">
 						<ViewKindIcon kind={view.kind} />

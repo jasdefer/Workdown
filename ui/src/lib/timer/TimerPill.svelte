@@ -32,6 +32,7 @@
 		projectedNewSeconds,
 		roundedWriteSeconds
 	} from '$lib/timer/timerMath';
+	import { dismissOnOutside } from '$lib/ui/dismiss';
 	import { formatDurationSeconds } from '$lib/views/format';
 	import { prettifyId } from '$lib/views/prettify';
 
@@ -65,24 +66,10 @@
 	// Click outside or Escape closes the expanded panel.
 	$effect(() => {
 		if (!timerStore.panelOpen) return undefined;
-		const onClick = (event: MouseEvent) => {
-			if (container !== undefined && !container.contains(event.target as Node)) {
-				timerStore.panelOpen = false;
-			}
-		};
-		// Marked handled so a docked panel on the page, which also listens
-		// for Escape, does not close with the expanded pill.
-		const onKeydown = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape') return;
-			event.preventDefault();
-			timerStore.panelOpen = false;
-		};
-		document.addEventListener('click', onClick);
-		document.addEventListener('keydown', onKeydown);
-		return () => {
-			document.removeEventListener('click', onClick);
-			document.removeEventListener('keydown', onKeydown);
-		};
+		return dismissOnOutside(
+			() => container,
+			() => (timerStore.panelOpen = false)
+		);
 	});
 
 	function startedAtLabel(startedAtMs: number): string {

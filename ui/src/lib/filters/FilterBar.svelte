@@ -14,6 +14,7 @@
 	import { schemaStore } from '$lib/stores/schema.svelte';
 	import { api } from '$lib/api/client';
 	import CollapsibleBar, { type BarAction } from '$lib/ui/CollapsibleBar.svelte';
+	import { viewHref } from '$lib/views/viewLink';
 	import FilterBuilder from './FilterBuilder.svelte';
 	import { clausesEqual } from './clauses';
 
@@ -79,7 +80,7 @@
 		if (itemId !== null) params.set('item', itemId);
 		if (filterJson !== null) params.set('filter', filterJson);
 		const query = params.toString();
-		return `/views/${encodeURIComponent(viewId)}${query ? `?${query}` : ''}`;
+		return `${viewHref(viewId)}${query ? `?${query}` : ''}`;
 	}
 
 	function schedulePreview(): void {
