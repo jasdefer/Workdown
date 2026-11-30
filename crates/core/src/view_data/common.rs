@@ -197,8 +197,13 @@ pub fn resolved_background(
     display: Option<&DisplayConfig>,
 ) -> Option<String> {
     let field_name = resolve_color_field(schema, display)?;
-    match item.fields.get(field_name) {
-        Some(FieldValue::Color(canonical)) => crate::model::color::resolve_color_to_hex(canonical),
+    color_hex(item.fields.get(field_name)?)
+}
+
+/// A color value as resolved `#rrggbb`; `None` for any other value.
+pub(super) fn color_hex(value: &FieldValue) -> Option<String> {
+    match value {
+        FieldValue::Color(canonical) => crate::model::color::resolve_color_to_hex(canonical),
         _ => None,
     }
 }

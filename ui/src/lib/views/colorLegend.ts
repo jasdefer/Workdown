@@ -31,6 +31,9 @@ export interface LegendModel {
 	entries: LegendEntry[];
 }
 
+// Bare signs: a legend entry reads as a formula ("End Date < today").
+// The filter editor words its own operators for a picker instead
+// (`operatorLabel` in `$lib/filters/clauses`).
 const OPERATOR_SIGNS: Record<ComparisonOperator, string> = {
 	equal: '=',
 	not_equal: '≠',

@@ -36,16 +36,13 @@ use serde::Serialize;
 
 use crate::condition_shape::{ConditionShape, Operand};
 use crate::expression::ComparisonOperator;
-use crate::model::color::resolve_color_to_hex;
 use crate::model::field_value::format_field_value;
 use crate::model::schema::{FieldTypeConfig, Recipe, Schema, WhenConfig};
 use crate::model::views::View;
-use crate::model::{FieldValue, WorkItem};
+use crate::model::WorkItem;
 use crate::store::Store;
 
-use super::common::resolve_color_field;
-use super::tree::TreeNode;
-use super::treemap::TreemapNode;
+use super::common::{color_hex, resolve_color_field};
 use super::ViewData;
 
 // ── Wire types ────────────────────────────────────────────────────────
@@ -66,8 +63,8 @@ pub struct ColorLegend {
 #[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ColorMeaning {
-    /// Every condition on screen tests `subject` for equality with a
-    /// literal: the legend reads "Color by Status" and each color is
+    /// Every condition of the recipe tests `subject` for equality with
+    /// a literal: the legend reads "Color by Status" and each color is
     /// labelled with the values that field has on its items.
     ByValue {
         subject: String,
@@ -183,89 +180,28 @@ struct Tint<'store> {
 
 /// The tint of every item `data` presents that has one, each item
 /// once, in the order the view lists them.
+///
+/// The items a view tints are the ones it draws one by one
+/// ([`ViewData::drawn_item_ids`]): unplaced items are listed below the
+/// view untinted, and the chart kinds aggregate items and tint none.
 fn presented_tints<'store>(
     data: &ViewData,
     store: &'store Store,
     field_name: &str,
 ) -> Vec<Tint<'store>> {
     let mut seen: HashSet<&str> = HashSet::new();
-    tinted_item_ids(data)
+    data.drawn_item_ids()
         .into_iter()
         .filter(|id| seen.insert(*id))
         .filter_map(|id| {
             let item = store.get(id)?;
             Some(Tint {
-                hex: hex_of(item.fields.get(field_name)?)?,
+                hex: color_hex(item.fields.get(field_name)?)?,
                 written: item.fields.is_written(field_name),
                 item,
             })
         })
         .collect()
-}
-
-/// The ids of the items a view kind draws with a tint, repeats
-/// included. Unplaced items are left out: they are listed below the
-/// view untinted. The chart kinds aggregate items and tint none.
-///
-/// Exhaustive over [`ViewData`]: a new kind has to say which of its
-/// items wear the color.
-fn tinted_item_ids(data: &ViewData) -> Vec<&str> {
-    match data {
-        ViewData::Board(board) => board
-            .columns
-            .iter()
-            .flat_map(|column| &column.cards)
-            .map(|card| card.id.as_str())
-            .collect(),
-        ViewData::Gantt(gantt) => gantt.bars.iter().map(|bar| bar.card.id.as_str()).collect(),
-        ViewData::GanttByDepth(gantt) => gantt
-            .levels
-            .iter()
-            .flat_map(|level| &level.bars)
-            .map(|bar| bar.card.id.as_str())
-            .collect(),
-        ViewData::GanttByInitiative(gantt) => gantt
-            .initiatives
-            .iter()
-            .flat_map(|initiative| &initiative.bars)
-            .map(|bar| bar.card.id.as_str())
-            .collect(),
-        ViewData::Graph(graph) => graph.nodes.iter().map(|card| card.id.as_str()).collect(),
-        ViewData::Table(table) => table.rows.iter().map(|row| row.id.as_str()).collect(),
-        ViewData::Tree(tree) => {
-            let mut ids = Vec::new();
-            for root in &tree.roots {
-                collect_tree_ids(root, &mut ids);
-            }
-            ids
-        }
-        ViewData::Treemap(treemap) => {
-            let mut ids = Vec::new();
-            collect_treemap_ids(&treemap.root, &mut ids);
-            ids
-        }
-        ViewData::BarChart(_)
-        | ViewData::Heatmap(_)
-        | ViewData::LineChart(_)
-        | ViewData::Metric(_)
-        | ViewData::Workload(_) => Vec::new(),
-    }
-}
-
-fn collect_tree_ids<'data>(node: &'data TreeNode, ids: &mut Vec<&'data str>) {
-    ids.push(node.id.as_str());
-    for child in &node.children {
-        collect_tree_ids(child, ids);
-    }
-}
-
-fn collect_treemap_ids<'data>(node: &'data TreemapNode, ids: &mut Vec<&'data str>) {
-    if let Some(card) = &node.card {
-        ids.push(card.id.as_str());
-    }
-    for child in &node.children {
-        collect_treemap_ids(child, ids);
-    }
 }
 
 /// One color a `when:` recipe can produce: what produces it, and the
@@ -284,6 +220,10 @@ struct RecipeColor<'store> {
 /// it, else by condition.
 fn when_meaning(when: &WhenConfig, tints: &[Tint<'_>], schema: &Schema) -> ColorMeaning {
     let mut colors = recipe_colors(when);
+    // Asked of the whole recipe, before the colors are narrowed to the
+    // ones on screen: a filter changes which entries the legend lists,
+    // never which of its two forms it takes.
+    let subject = shared_subject(&colors).map(str::to_owned);
     let mut written: Vec<ColorCount> = Vec::new();
     for tint in tints {
         if tint.written {
@@ -294,7 +234,7 @@ fn when_meaning(when: &WhenConfig, tints: &[Tint<'_>], schema: &Schema) -> Color
     }
     colors.retain(|color| !color.items.is_empty());
 
-    match shared_subject(&colors).map(str::to_owned) {
+    match subject {
         Some(subject) => {
             let entries = colors
                 .iter()
@@ -331,12 +271,12 @@ fn when_meaning(when: &WhenConfig, tints: &[Tint<'_>], schema: &Schema) -> Color
 fn recipe_colors<'store>(when: &WhenConfig) -> Vec<RecipeColor<'store>> {
     let mut colors: Vec<RecipeColor<'store>> = Vec::new();
     for branch in &when.branches {
-        if let Some(hex) = hex_of(&branch.value) {
+        if let Some(hex) = color_hex(&branch.value) {
             let condition = ConditionShape::of(&branch.condition, &branch.condition_source);
             recipe_color(&mut colors, hex).conditions.push(condition);
         }
     }
-    if let Some(hex) = when.default.as_ref().and_then(hex_of) {
+    if let Some(hex) = when.default.as_ref().and_then(color_hex) {
         recipe_color(&mut colors, hex).otherwise = true;
     }
     colors
@@ -439,14 +379,6 @@ fn declared_values<'schema>(schema: &'schema Schema, field_name: &str) -> &'sche
     {
         Some(FieldTypeConfig::Choice { values }) => values,
         _ => &[],
-    }
-}
-
-/// A color value as resolved `#rrggbb`; `None` for any other value.
-fn hex_of(value: &FieldValue) -> Option<String> {
-    match value {
-        FieldValue::Color(canonical) => resolve_color_to_hex(canonical),
-        _ => None,
     }
 }
 
@@ -663,6 +595,40 @@ fields:
                 written: vec![],
             }
         );
+    }
+
+    #[test]
+    fn a_filter_does_not_change_the_form_of_the_legend() {
+        // Only the green of the status branch is on screen, yet the
+        // recipe also tests another field: the legend stays by
+        // condition, as it is when the red item is in the view too.
+        let schema = "\
+fields:
+  status:
+    type: choice
+    values: [to_do, done]
+  effort:
+    type: integer
+  color:
+    type: color
+    when:
+      - if: status == \"done\"
+        then: green
+      - if: effort > 5
+        then: red
+";
+        let legend = table_legend(
+            schema,
+            &[("a.md", "status: done\n")],
+            &view_of(ViewKind::Table),
+        )
+        .expect("legend");
+
+        let ColorMeaning::ByCondition { entries, .. } = legend.meaning else {
+            panic!("a recipe testing two fields is labelled by condition");
+        };
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].color, GREEN);
     }
 
     #[test]

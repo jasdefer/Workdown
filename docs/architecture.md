@@ -146,7 +146,7 @@ Thirteen kinds exist today. A fourteenth touches the places below. The right-han
 | 3 | The kind's structural slots: the field types each accepts, and whether it takes inverse relation names — `crates/core/src/model/view_slots.rs` | compiler (`slots_of` is an exhaustive match on `ViewType`) |
 | 4 | Slot and type rules — `crates/core/src/views_check.rs`, reading the slots from row 3 | compiler (exhaustive match on `ViewKind`) |
 | 5 | Extractor module plus `ViewData` variant — `crates/core/src/view_data/` | compiler |
-| 5a | Which of the kind's items are drawn with the `color` tint, so the color legend counts them — `tinted_item_ids` in `crates/core/src/view_data/color_legend.rs` | compiler (exhaustive match on `ViewData`) |
+| 5a | Which of the kind's items it draws one by one, so the color legend counts their tints — `ViewData::drawn_item_ids` in `crates/core/src/view_data/mod.rs` | compiler (exhaustive match on `ViewData`) |
 | 6 | Markdown renderer — `crates/cli/src/render/`, dispatched by `render_view_data` and counted by `emit_unplaced_warnings` in `crates/cli/src/commands/render.rs` | compiler (both matches are exhaustive) |
 | 7 | View subtitle — `crates/cli/src/render/description.rs` | compiler |
 | 8 | Whether the kind lists its items in the view's order (`sort:` keys, else id) or has an order of its own — `ViewKind::lists_in_view_order` in `crates/core/src/model/views.rs`, which decides whether the subtitle names the order | compiler (exhaustive match) |

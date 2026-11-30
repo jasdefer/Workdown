@@ -89,6 +89,75 @@ pub enum ViewData {
     Workload(WorkloadData),
 }
 
+impl ViewData {
+    /// The ids of the items the view draws one by one — a card, a row,
+    /// a node, a bar — in the order it lists them, repeats included.
+    /// Unplaced items are left out: they are listed below the view,
+    /// not drawn in it. The chart kinds aggregate items and draw none.
+    ///
+    /// Exhaustive, so a new kind has to say which of its items it
+    /// draws.
+    pub fn drawn_item_ids(&self) -> Vec<&str> {
+        match self {
+            ViewData::Board(board) => board
+                .columns
+                .iter()
+                .flat_map(|column| &column.cards)
+                .map(|card| card.id.as_str())
+                .collect(),
+            ViewData::Gantt(gantt) => gantt.bars.iter().map(|bar| bar.card.id.as_str()).collect(),
+            ViewData::GanttByDepth(gantt) => gantt
+                .levels
+                .iter()
+                .flat_map(|level| &level.bars)
+                .map(|bar| bar.card.id.as_str())
+                .collect(),
+            ViewData::GanttByInitiative(gantt) => gantt
+                .initiatives
+                .iter()
+                .flat_map(|initiative| &initiative.bars)
+                .map(|bar| bar.card.id.as_str())
+                .collect(),
+            // `groups` lays the same items out a second time.
+            ViewData::Graph(graph) => graph.nodes.iter().map(|card| card.id.as_str()).collect(),
+            ViewData::Table(table) => table.rows.iter().map(|row| row.id.as_str()).collect(),
+            ViewData::Tree(tree) => {
+                let mut ids = Vec::new();
+                for root in &tree.roots {
+                    collect_tree_ids(root, &mut ids);
+                }
+                ids
+            }
+            ViewData::Treemap(treemap) => {
+                let mut ids = Vec::new();
+                collect_treemap_ids(&treemap.root, &mut ids);
+                ids
+            }
+            ViewData::BarChart(_)
+            | ViewData::Heatmap(_)
+            | ViewData::LineChart(_)
+            | ViewData::Metric(_)
+            | ViewData::Workload(_) => Vec::new(),
+        }
+    }
+}
+
+fn collect_tree_ids<'data>(node: &'data TreeNode, ids: &mut Vec<&'data str>) {
+    ids.push(node.id.as_str());
+    for child in &node.children {
+        collect_tree_ids(child, ids);
+    }
+}
+
+fn collect_treemap_ids<'data>(node: &'data TreemapNode, ids: &mut Vec<&'data str>) {
+    if let Some(card) = &node.card {
+        ids.push(card.id.as_str());
+    }
+    for child in &node.children {
+        collect_treemap_ids(child, ids);
+    }
+}
+
 /// A view as the web app's view page receives it: the extracted data
 /// and what frames it. The legend sits beside the data rather than in
 /// it because it is the same question for every kind that tints its
