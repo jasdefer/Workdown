@@ -15,6 +15,7 @@ flowchart TD
         rule-comparison-reference-check["Check comparison references in rules at schema load"]
         ui-toolchain-upgrade["Major upgrades of the web UI's lint and SvelteKit toolchain"]
         view-description["A view cannot say what it is for"]
+        view-organization["Many views are hard to find one's way through"]
         view-per-value-variants["The same view once per person fills up the navigation"]
     end
     subgraph multi-project-support ["Multi-project support"]

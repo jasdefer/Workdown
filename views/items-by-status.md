@@ -176,7 +176,7 @@ to_do
 <rect x="197" y="108" width="554" height="21" opacity="1" fill="#E69F00" stroke="none"/>
 <rect x="197" y="86" width="7" height="22" opacity="1" fill="#E69F00" stroke="none"/>
 <rect x="197" y="64" width="14" height="22" opacity="1" fill="#E69F00" stroke="none"/>
-<rect x="197" y="42" width="51" height="22" opacity="1" fill="#E69F00" stroke="none"/>
+<rect x="197" y="42" width="55" height="22" opacity="1" fill="#E69F00" stroke="none"/>
 </svg>
 
 ## Values
@@ -186,5 +186,5 @@ to_do
 | done | 162 |
 | in_progress | 2 |
 | on_hold | 4 |
-| to_do | 15 |
+| to_do | 16 |
 
