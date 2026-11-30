@@ -22,7 +22,6 @@ Cards grouped into columns by `status`.
 ## in_progress
 - [Miscellaneous improvements](../workdown-items/misc-work.md)
 - [Derived field expressions](../workdown-items/schema-expressions.md)
-- [Workdown has no logo of its own](../workdown-items/workdown-logo.md)
 
 ## on_hold
 - [`and` / `or` / `not` in the expression grammar](../workdown-items/expression-logical-combinators.md)
@@ -191,6 +190,7 @@ Cards grouped into columns by `status`.
 - [workdown serve skeleton with embedded UI](../workdown-items/walking-skeleton.md)
 - [Write down the web layer's design decisions as an ADR](../workdown-items/web-layer-adr.md)
 - [Validate where-clause operands against the field's value set](../workdown-items/where-clause-value-validation.md)
+- [Workdown has no logo of its own](../workdown-items/workdown-logo.md)
 - [Split into core / cli / server workspace](../workdown-items/workspace-refactor.md)
 
 ## removed

@@ -1,6 +1,6 @@
 ---
 title: Workdown has no logo of its own
-status: in_progress
+status: done
 parent: misc-work
 tags: [web-ui]
 ---

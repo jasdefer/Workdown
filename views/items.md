@@ -188,5 +188,5 @@
 | [when-map-shorthand](../workdown-items/when-map-shorthand.md) | on_hold | [schema-expressions](../workdown-items/schema-expressions.md) | [conditional-field-value](../workdown-items/conditional-field-value.md) |
 | [when-then-value-expressions](../workdown-items/when-then-value-expressions.md) | on_hold | [schema-expressions](../workdown-items/schema-expressions.md) | [conditional-field-value](../workdown-items/conditional-field-value.md) |
 | [where-clause-value-validation](../workdown-items/where-clause-value-validation.md) | done | [polish](../workdown-items/polish.md) | [explicit-in-operator](../workdown-items/explicit-in-operator.md) |
-| [workdown-logo](../workdown-items/workdown-logo.md) | in_progress | [misc-work](../workdown-items/misc-work.md) |  |
+| [workdown-logo](../workdown-items/workdown-logo.md) | done | [misc-work](../workdown-items/misc-work.md) |  |
 | [workspace-refactor](../workdown-items/workspace-refactor.md) | done | [foundation](../workdown-items/foundation.md) |  |
