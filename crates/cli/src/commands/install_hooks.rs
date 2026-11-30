@@ -95,14 +95,15 @@ fn resolve_git_info(project_root: &Path) -> anyhow::Result<Option<GitInfo>> {
 }
 
 /// The paths whose staged changes require a re-render: every workdown
-/// path from the config except the templates. Templates shape new items
-/// at `workdown add` time and never appear in a rendered view, so a
+/// path from the config except the templates and the project logo.
+/// Templates shape new items at `workdown add` time and the logo is
+/// shown by the web app only; neither appears in a rendered view, so a
 /// commit that only touches them has nothing to re-render.
 fn watched_paths(config: &Config, config_path: &Path) -> Vec<String> {
     config
         .workdown_paths(config_path)
         .iter()
-        .filter(|workdown_path| workdown_path.role != PathRole::Templates)
+        .filter(|workdown_path| !matches!(workdown_path.role, PathRole::Templates | PathRole::Logo))
         .map(|workdown_path| sh_path(&workdown_path.path))
         .collect()
 }

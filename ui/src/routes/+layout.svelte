@@ -5,13 +5,15 @@
 	import { page } from '$app/state';
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
-	import favicon from '$lib/assets/favicon.svg';
+	import { PROJECT_LOGO_URL } from '$lib/api/client';
+	import logo from '$lib/assets/logo.svg';
 	import GitSync from '$lib/git/GitSync.svelte';
 	import { gitStore } from '$lib/stores/git.svelte';
 	import { timerStore } from '$lib/stores/timer.svelte';
 	import TimerPill from '$lib/timer/TimerPill.svelte';
 	import TimerToast from '$lib/timer/TimerToast.svelte';
 	import { documentTitle, pageLabel } from '$lib/ui/documentTitle';
+	import BrandMark from '$lib/ui/BrandMark.svelte';
 	import ThemeToggle from '$lib/ui/ThemeToggle.svelte';
 	import ViewNav from '$lib/ui/ViewNav.svelte';
 
@@ -30,6 +32,13 @@
 		documentTitle(data.project?.name, pageLabel(page.route.id, page.params, data.views))
 	);
 	const projectDescription = $derived(data.project?.description ?? null);
+
+	// A project with a logo of its own gets it as the tab icon, alone and
+	// without Workdown's frame: at 16 pixels the frame would leave it a
+	// third of the icon, and telling two projects' tabs apart is the
+	// icon's whole job. Every other project shows Workdown's mark.
+	const hasProjectLogo = $derived(data.project?.has_logo ?? false);
+	const tabIcon = $derived(hasProjectLogo ? PROJECT_LOGO_URL : logo);
 
 	// One live-update pipe per tab. The server pushes a contentless ping
 	// on any work-item or config file change (editor save, CLI mutation,
@@ -78,13 +87,13 @@
 	{#if projectDescription !== null}
 		<meta name="description" content={projectDescription} />
 	{/if}
-	<link rel="icon" href={favicon} />
+	<link rel="icon" type="image/svg+xml" href={tabIcon} />
 </svelte:head>
 
 <div class="shell">
 	<header class="app-header">
 		<div class="header-left">
-			<a class="brand" href="/">Workdown</a>
+			<a class="brand" href="/"><BrandMark projectLogo={hasProjectLogo} />Workdown</a>
 			<ViewNav views={data.views} />
 			<!-- Non-view destinations, after the view pills. Plain text links,
 			     not pills, so they read as "not a view". Outside <ViewNav> so
@@ -148,6 +157,9 @@
 	}
 
 	.brand {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 		font-weight: 600;
 		color: var(--color-fg);
 		text-decoration: none;

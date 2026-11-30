@@ -110,6 +110,16 @@ export async function request<T>(
 	}
 }
 
+const PROJECT_URL = '/api/project';
+
+/**
+ * The address of the project's own logo. Not fetched through `request`:
+ * it is an image, used as the `src` of an `<img>` and the `href` of the
+ * tab icon. It answers `404` unless the project identity says
+ * `has_logo`.
+ */
+export const PROJECT_LOGO_URL = `${PROJECT_URL}/logo`;
+
 export const api = {
 	getViews: () => request<ViewSummary[]>('GET', '/api/views'),
 	/**
@@ -261,7 +271,7 @@ export const api = {
 	 * config the server read at start, so it survives a project that
 	 * can't load (every other read then answers 422).
 	 */
-	getProject: () => request<ProjectIdentity>('GET', '/api/project'),
+	getProject: () => request<ProjectIdentity>('GET', PROJECT_URL),
 	getItem: (id: string) => request<ItemDetail>('GET', `/api/items/${encodeURIComponent(id)}`),
 	setField: (id: string, field: string, mutation: FieldMutation) =>
 		request<FieldMutationResult>(

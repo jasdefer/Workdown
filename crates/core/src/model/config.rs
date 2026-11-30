@@ -40,14 +40,14 @@ impl Config {
     /// `Config` entry.
     ///
     /// The paths come back as written in `config.yaml`, in a fixed order
-    /// (work items, templates, resources, views, schema, config), with a
-    /// repeated path listed once under its first role. Consumers that
-    /// care about some roles only filter this list rather than naming
-    /// the config keys themselves: the git controls commit everything
-    /// here, the pre-commit hook re-renders on everything that can
-    /// change a rendered view.
+    /// (work items, templates, resources, views, schema, config, and the
+    /// project logo when one is set), with a repeated path listed once
+    /// under its first role. Consumers that care about some roles only
+    /// filter this list rather than naming the config keys themselves:
+    /// the git controls commit everything here, the pre-commit hook
+    /// re-renders on everything that can change a rendered view.
     pub fn workdown_paths(&self, config_path: &Path) -> Vec<WorkdownPath> {
-        let candidates = [
+        let mut candidates = vec![
             (PathRole::WorkItems, self.paths.work_items.as_path()),
             (PathRole::Templates, self.paths.templates.as_path()),
             (PathRole::Resources, self.paths.resources.as_path()),
@@ -55,6 +55,9 @@ impl Config {
             (PathRole::Schema, self.schema.as_path()),
             (PathRole::Config, config_path),
         ];
+        if let Some(logo) = &self.project.logo {
+            candidates.push((PathRole::Logo, logo.as_path()));
+        }
         let mut paths: Vec<WorkdownPath> = Vec::with_capacity(candidates.len());
         for (role, path) in candidates {
             if paths.iter().any(|known| known.path == path) {
@@ -99,17 +102,21 @@ pub enum PathRole {
     Views,
     Schema,
     Config,
+    /// The project's own logo (`project.logo`). Present only in
+    /// projects that set one.
+    Logo,
 }
 
 impl PathRole {
     /// The roles that are definition files rather than work items, in
     /// the order surfaces name them.
-    pub const DEFINITIONS: [PathRole; 5] = [
+    pub const DEFINITIONS: [PathRole; 6] = [
         PathRole::Schema,
         PathRole::Views,
         PathRole::Resources,
         PathRole::Templates,
         PathRole::Config,
+        PathRole::Logo,
     ];
 
     /// The short name surfaces use for this role — the git pill's
@@ -123,6 +130,7 @@ impl PathRole {
             PathRole::Views => "views",
             PathRole::Schema => "schema",
             PathRole::Config => "config",
+            PathRole::Logo => "logo",
         }
     }
 
@@ -151,6 +159,40 @@ pub struct ProjectMeta {
     /// Optional project description.
     #[serde(default)]
     pub description: String,
+    /// The project's own logo: a path to an SVG file, relative to the
+    /// project root. Optional, and unset is the normal state — the web
+    /// app then shows Workdown's own mark. Which files count as a
+    /// usable logo is decided by [`Self::logo_file`].
+    #[serde(default)]
+    pub logo: Option<PathBuf>,
+}
+
+impl ProjectMeta {
+    /// The largest logo file the web app shows. A logo is a small mark,
+    /// so a file beyond this is a mistake (an export with an embedded
+    /// photo), and the favicon is fetched by every tab.
+    pub const LOGO_MAX_BYTES: u64 = 256 * 1024;
+
+    /// The project's logo file, when `project.logo` names one the web
+    /// app can show: an existing `.svg` file of at most
+    /// [`Self::LOGO_MAX_BYTES`]. `None` for an unset key and for a file
+    /// that fails any of the three, so "has a logo" and "the logo can be
+    /// served" are one question with one answer.
+    ///
+    /// Only SVG, by extension: the file is served as `image/svg+xml`,
+    /// and a logo has to stay sharp from a 16-pixel tab icon upwards.
+    pub fn logo_file(&self, project_root: &Path) -> Option<PathBuf> {
+        let configured = self.logo.as_ref()?;
+        let is_svg = configured
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("svg"));
+        if !is_svg {
+            return None;
+        }
+        let path = project_root.join(configured);
+        let metadata = std::fs::metadata(&path).ok()?;
+        (metadata.is_file() && metadata.len() <= Self::LOGO_MAX_BYTES).then_some(path)
+    }
 }
 
 /// Paths to key directories and files, relative to the project root.
@@ -224,11 +266,17 @@ mod tests {
     use crate::parser::config::parse_config;
 
     fn config(work_items: &str, views: &str) -> Config {
+        config_with_project_keys(work_items, views, "")
+    }
+
+    /// `project_keys` is appended to the `project:` block, indented.
+    fn config_with_project_keys(work_items: &str, views: &str, project_keys: &str) -> Config {
         parse_config(&format!(
             "\
 project:
   name: Test
   description: ''
+{project_keys}
 paths:
   work_items: {work_items}
   templates: .workdown/templates
@@ -265,6 +313,21 @@ defaults:
                 (PathRole::Schema, ".workdown/schema.yaml"),
                 (PathRole::Config, ".workdown/config.yaml"),
             ]
+        );
+    }
+
+    #[test]
+    fn workdown_paths_ends_with_the_project_logo_when_one_is_set() {
+        let paths = config_with_project_keys(
+            "workdown-items",
+            ".workdown/views.yaml",
+            "  logo: .workdown/logo.svg",
+        )
+        .workdown_paths(Path::new(".workdown/config.yaml"));
+        assert_eq!(paths.len(), 7);
+        assert_eq!(
+            roles_and_paths(&paths).last(),
+            Some(&(PathRole::Logo, ".workdown/logo.svg"))
         );
     }
 
@@ -308,5 +371,59 @@ defaults:
         }
         assert!(PathRole::WorkItems.is_work_item());
         assert!(!PathRole::DEFINITIONS.contains(&PathRole::WorkItems));
+    }
+
+    fn project(logo: Option<&str>) -> ProjectMeta {
+        ProjectMeta {
+            name: "Test".into(),
+            description: String::new(),
+            logo: logo.map(PathBuf::from),
+        }
+    }
+
+    fn root_with(file_name: &str, bytes: usize) -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::write(root.path().join(file_name), vec![b' '; bytes]).expect("write logo");
+        root
+    }
+
+    #[test]
+    fn an_unset_logo_is_no_logo() {
+        let root = root_with("logo.svg", 10);
+        assert_eq!(project(None).logo_file(root.path()), None);
+    }
+
+    #[test]
+    fn an_existing_svg_is_the_logo_whatever_the_case_of_its_extension() {
+        let root = root_with("logo.SVG", 10);
+        assert_eq!(
+            project(Some("logo.SVG")).logo_file(root.path()),
+            Some(root.path().join("logo.SVG"))
+        );
+    }
+
+    #[test]
+    fn a_missing_file_is_no_logo() {
+        let root = root_with("logo.svg", 10);
+        assert_eq!(project(Some("other.svg")).logo_file(root.path()), None);
+    }
+
+    #[test]
+    fn a_file_that_is_not_an_svg_is_no_logo() {
+        let root = root_with("logo.png", 10);
+        assert_eq!(project(Some("logo.png")).logo_file(root.path()), None);
+    }
+
+    #[test]
+    fn a_file_over_the_size_limit_is_no_logo() {
+        let root = root_with("logo.svg", ProjectMeta::LOGO_MAX_BYTES as usize + 1);
+        assert_eq!(project(Some("logo.svg")).logo_file(root.path()), None);
+    }
+
+    #[test]
+    fn a_directory_is_no_logo() {
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir(root.path().join("logo.svg")).expect("create directory");
+        assert_eq!(project(Some("logo.svg")).logo_file(root.path()), None);
     }
 }

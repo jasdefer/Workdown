@@ -157,6 +157,7 @@ impl AppState {
             project: ProjectMeta {
                 name: "test".into(),
                 description: String::new(),
+                logo: None,
             },
             paths: Paths {
                 work_items: PathBuf::from("workdown-items"),

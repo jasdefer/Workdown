@@ -16,8 +16,9 @@ Cards grouped into columns by `status`.
 - [Compare a field with a literal in a rule's match block](../workdown-items/rule-literal-comparisons.md)
 - [Fill in a date when a status changes, instead of typing it by hand](../workdown-items/status-transition-dates.md)
 - [Major upgrades of the web UI's lint and SvelteKit toolchain](../workdown-items/ui-toolchain-upgrade.md)
+- [A view cannot say what it is for](../workdown-items/view-description.md)
+- [Many views are hard to find one's way through](../workdown-items/view-organization.md)
 - [The same view once per person fills up the navigation](../workdown-items/view-per-value-variants.md)
-- [Workdown has no logo of its own](../workdown-items/workdown-logo.md)
 
 ## in_progress
 - [Miscellaneous improvements](../workdown-items/misc-work.md)
@@ -190,6 +191,7 @@ Cards grouped into columns by `status`.
 - [workdown serve skeleton with embedded UI](../workdown-items/walking-skeleton.md)
 - [Write down the web layer's design decisions as an ADR](../workdown-items/web-layer-adr.md)
 - [Validate where-clause operands against the field's value set](../workdown-items/where-clause-value-validation.md)
+- [Workdown has no logo of its own](../workdown-items/workdown-logo.md)
 - [Split into core / cli / server workspace](../workdown-items/workspace-refactor.md)
 
 ## removed

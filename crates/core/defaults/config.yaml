@@ -4,6 +4,10 @@
 project:
   name: My Project
   description: ""
+  # Your project's own logo for the web UI: a small SVG file. It becomes
+  # the browser tab's icon and sits inside the Workdown brackets in the
+  # header. Unset shows Workdown's own mark.
+  # logo: .workdown/logo.svg
 
 paths:
   work_items: workdown-items

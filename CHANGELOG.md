@@ -9,6 +9,14 @@ its source — internal refactors are deliberately absent.
 
 ### Added
 
+- Workdown has a logo: a W between square brackets. The web UI shows
+  it as the tab icon and in the header, where the Svelte logo and the
+  bare name were before.
+- A project can show its own logo in the web UI. `project.logo` in
+  `config.yaml` names an SVG file (at most 256 KiB); it becomes the
+  tab icon, so two projects open side by side are told apart, and
+  sits inside the Workdown brackets in the header. The git controls
+  commit the file along with the other workdown files.
 - A colored view in the web UI says what its colors mean. When the
   color field is filled by a `when:` list, a row above the view shows
   each color on screen with its condition and the number of items
