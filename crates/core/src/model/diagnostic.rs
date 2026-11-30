@@ -344,6 +344,9 @@ pub enum ConfigDiagnosticKind {
         replacement: &'static str,
     },
 
+    /// A view's `section:` is present but blank (empty or only spaces).
+    ViewBlankSection { view_id: String },
+
     /// A view references a field name that isn't defined in `schema.yaml`.
     ViewUnknownField {
         #[serde(flatten)]
@@ -780,6 +783,7 @@ fn view_id_of(kind: &ConfigDiagnosticKind) -> Option<&str> {
         ConfigDiagnosticKind::ViewDuplicateId { view_id }
         | ConfigDiagnosticKind::ViewMissingSlot { view_id, .. }
         | ConfigDiagnosticKind::ViewLegacyDisplaySlot { view_id, .. }
+        | ConfigDiagnosticKind::ViewBlankSection { view_id }
         | ConfigDiagnosticKind::ViewBucketWithoutDateAxis { view_id }
         | ConfigDiagnosticKind::ViewGanttEndOrDurationRequired { view_id }
         | ConfigDiagnosticKind::ViewGanttEndAndDurationConflict { view_id }
@@ -1026,6 +1030,12 @@ impl std::fmt::Display for ConfigDiagnosticKind {
                 write!(
                     f,
                     "view '{view_id}': the top-level '{slot}:' slot moved into the display block — use '{replacement}:' instead"
+                )
+            }
+            ConfigDiagnosticKind::ViewBlankSection { view_id } => {
+                write!(
+                    f,
+                    "view '{view_id}': 'section:' is blank — name the section, or remove the slot to list the view on its own"
                 )
             }
             ConfigDiagnosticKind::ViewUnknownField {

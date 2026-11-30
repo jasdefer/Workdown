@@ -250,6 +250,7 @@ mod tests {
             id: "my-workload".into(),
             where_clauses: vec![],
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Workload {
                 start: start.to_owned(),
@@ -265,6 +266,7 @@ mod tests {
             id: "my-workload".into(),
             where_clauses: vec![],
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Workload {
                 start: start.to_owned(),

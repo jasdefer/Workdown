@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { ViewSummary } from '$lib/api/generated/ViewSummary';
 import { planTour, plannedViewIds } from './plan';
 
-const view = (id: string, kind: ViewSummary['kind']): ViewSummary => ({ id, title: null, kind });
+const view = (id: string, kind: ViewSummary['kind']): ViewSummary => ({
+	id,
+	title: null,
+	kind,
+	section: null
+});
 
 describe('planTour', () => {
 	it('takes the first view of each kind and lands on the first view overall', () => {

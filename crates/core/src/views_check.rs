@@ -238,6 +238,9 @@ fn validation_error_to_kind(err: ViewsValidationError) -> ConfigDiagnosticKind {
             slot,
             replacement,
         },
+        ViewsValidationError::BlankSection { id } => {
+            ConfigDiagnosticKind::ViewBlankSection { view_id: id }
+        }
     }
 }
 

@@ -53,6 +53,13 @@ pub struct View {
     /// unplaced footer follows it.
     pub sort_keys: Vec<String>,
 
+    /// The section the web UI's navigation lists this view under, or
+    /// `None` for a view listed on its own. Views naming the same
+    /// section share one menu. Purely navigational: no extractor and no
+    /// renderer reads it. Stored trimmed and never blank — the parser
+    /// refuses a blank name.
+    pub section: Option<String>,
+
     /// Cross-cutting display roles for this view. Roles left unset here
     /// inherit the project-wide defaults from `config.yaml` — see
     /// [`View::with_display_defaults`].
@@ -365,6 +372,9 @@ pub struct ViewSummary {
     /// the wire shape.
     pub title: Option<String>,
     pub kind: ViewType,
+    /// The view's `section:`, by which the navigation gathers views
+    /// into one menu; `None` for a view listed on its own.
+    pub section: Option<String>,
 }
 
 impl View {
@@ -374,6 +384,7 @@ impl View {
             id: self.id.clone(),
             title: None,
             kind: self.kind.view_type(),
+            section: self.section.clone(),
         }
     }
 }
@@ -599,6 +610,7 @@ mod tests {
             id: "bare".into(),
             where_clauses: vec![],
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Table,
         };
@@ -606,6 +618,7 @@ mod tests {
             id: "own".into(),
             where_clauses: vec![],
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig {
                 title: Some("assignee".into()),
                 ..DisplayConfig::default()

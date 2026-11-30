@@ -133,6 +133,7 @@ mod tests {
             id: "my-tree".into(),
             where_clauses: where_clauses.into_iter().map(str::to_owned).collect(),
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Tree {
                 field: field.to_owned(),

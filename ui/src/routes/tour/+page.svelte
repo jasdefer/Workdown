@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import Tour from '$lib/tour/Tour.svelte';
+	import { viewHref } from '$lib/views/viewLink';
 	import type { PageData } from './$types';
 
 	interface Props {
@@ -15,7 +16,7 @@
 	let { data }: Props = $props();
 
 	function openView(viewId: string): void {
-		void goto(`/views/${encodeURIComponent(viewId)}`);
+		void goto(viewHref(viewId));
 	}
 
 	function exit(): void {

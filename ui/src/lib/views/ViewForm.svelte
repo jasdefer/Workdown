@@ -15,16 +15,19 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import type { Clause } from '$lib/api/generated/Clause';
 	import type { SortSpec } from '$lib/api/generated/SortSpec';
 	import type { ViewType } from '$lib/api/generated/ViewType';
 	import { api } from '$lib/api/client';
 	import { schemaStore } from '$lib/stores/schema.svelte';
+	import { sectionNames } from '$lib/ui/viewNavEntries';
 	import FilterBuilder from '$lib/filters/FilterBuilder.svelte';
 	import GanttInput from './GanttInput.svelte';
 	import MetricRowsEditor from './MetricRowsEditor.svelte';
 	import SortEditor from './SortEditor.svelte';
 	import { prettifyId } from './prettify';
+	import { viewHref } from './viewLink';
 	import {
 		AGGREGATES,
 		BUCKETS,
@@ -63,11 +66,12 @@
 	 */
 	function seedFromDefinition(source: Record<string, unknown> | undefined): {
 		kind: ViewType;
+		section: string;
 		slots: Record<string, unknown>;
 		displayRest: Record<string, unknown>;
 	} {
-		if (source === undefined) return { kind: 'board', slots: {}, displayRest: {} };
-		const { type, display, ...slots } = source;
+		if (source === undefined) return { kind: 'board', section: '', slots: {}, displayRest: {} };
+		const { type, display, section, ...slots } = source;
 		const displayRecord = isRecord(display) ? display : {};
 		const { fields, ...displayRest } = displayRecord;
 		if (Array.isArray(fields) && fields.length > 0) {
@@ -75,7 +79,12 @@
 		} else if (Array.isArray(fields)) {
 			(displayRest as Record<string, unknown>).fields = fields;
 		}
-		return { kind: type as ViewType, slots, displayRest };
+		return {
+			kind: type as ViewType,
+			section: typeof section === 'string' ? section : '',
+			slots,
+			displayRest
+		};
 	}
 
 	// Seeded once from the resolved prop — the host re-keys this component
@@ -98,6 +107,13 @@
 	// Kind-independent like the filter and the display roles, so a kind
 	// switch (which resets the slots) leaves the sort keys alone.
 	let sortKeys = $state<SortSpec[]>(initialSort);
+	// The navigation section, kept out of the slots for the same reason:
+	// where a view is listed has nothing to do with its kind.
+	let section = $state(seeded.section);
+	// The sections other views already name, offered as suggestions so a
+	// view joins an existing section by picking it rather than by
+	// retyping its name exactly. A new section is made by typing one.
+	const knownSections = $derived(sectionNames(page.data.views ?? []));
 	let saving = $state(false);
 	let error = $state<string | null>(null);
 
@@ -167,6 +183,12 @@
 		if (Object.keys(display).length > 0) {
 			payload.display = display;
 		}
+		// An emptied field means "no section": the slot is left out, since
+		// core refuses a blank name.
+		const sectionName = section.trim();
+		if (sectionName !== '') {
+			payload.section = sectionName;
+		}
 		// The filter and the sort travel structured beside the definition;
 		// core serializes both into their `views.yaml` slots.
 		const result =
@@ -189,7 +211,7 @@
 			return;
 		}
 		if (result.data) {
-			await goto(`/views/${encodeURIComponent(result.data.view_id)}`, {
+			await goto(viewHref(result.data.view_id), {
 				invalidateAll: true
 			});
 		}
@@ -202,6 +224,21 @@
 	<label class="row">
 		<span class="label">Name</span>
 		<input type="text" bind:value={name} placeholder="e.g. Open issues board" />
+	</label>
+
+	<label class="row">
+		<span class="label">Section (optional)</span>
+		<input
+			type="text"
+			bind:value={section}
+			list="view-form-sections"
+			placeholder="e.g. Charts — views in one section share a menu in the header"
+		/>
+		<datalist id="view-form-sections">
+			{#each knownSections as known (known)}
+				<option value={known}></option>
+			{/each}
+		</datalist>
 	</label>
 
 	<label class="row">
@@ -347,10 +384,7 @@
 				{saving ? 'Creating…' : 'Create view'}
 			{/if}
 		</button>
-		<a
-			class="cancel"
-			href={initial !== undefined ? `/views/${encodeURIComponent(initial.id)}` : '/'}>Cancel</a
-		>
+		<a class="cancel" href={initial !== undefined ? viewHref(initial.id) : '/'}>Cancel</a>
 	</div>
 </div>
 

@@ -174,6 +174,7 @@ mod tests {
             id: "my-treemap".into(),
             where_clauses: vec![],
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Treemap {
                 group: group.to_owned(),

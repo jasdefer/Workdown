@@ -143,6 +143,9 @@ pub enum ViewsValidationError {
         slot: &'static str,
         replacement: &'static str,
     },
+
+    #[error("view '{id}': 'section:' is blank — name the section, or remove the slot to list the view on its own")]
+    BlankSection { id: String },
 }
 
 fn format_errors(errors: &[ViewsValidationError]) -> String {
@@ -183,6 +186,11 @@ struct RawView {
     // key is written as a string, several as a list — see [`SortSlot`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sort: Option<SortSlot>,
+
+    // The navigation section the view is listed under. Allowed on every
+    // view type; [`convert_view`] trims it and refuses a blank name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    section: Option<String>,
 
     // Cross-cutting display roles. Allowed on every view type; each
     // kind renders the roles it can place. Roles left unset inherit
@@ -317,6 +325,21 @@ fn convert_view(raw: RawView) -> Result<View, ViewsValidationError> {
     let id = raw.id.clone();
     let view_type = raw.view_type;
 
+    // Trimmed, so two views cannot land in two sections that differ
+    // only by a space nobody can see. A name that is blank after that
+    // is a mistake rather than "no section": the slot is simply left
+    // out to list a view on its own.
+    let section = match raw.section {
+        None => None,
+        Some(name) => {
+            let trimmed = name.trim();
+            if trimmed.is_empty() {
+                return Err(ViewsValidationError::BlankSection { id });
+            }
+            Some(trimmed.to_owned())
+        }
+    };
+
     let kind = match view_type {
         ViewType::Board => ViewKind::Board {
             field: require(raw.field, &id, view_type, "field")?,
@@ -394,6 +417,7 @@ fn convert_view(raw: RawView) -> Result<View, ViewsValidationError> {
         id: raw.id,
         where_clauses: raw.where_clauses,
         sort_keys: raw.sort.map(SortSlot::into_keys).unwrap_or_default(),
+        section,
         display: raw.display.unwrap_or_default(),
         kind,
     })
@@ -443,6 +467,7 @@ fn raw_view_from(view: &View) -> RawView {
         view_type: view.kind.view_type(),
         where_clauses: view.where_clauses.clone(),
         sort: SortSlot::from_keys(&view.sort_keys),
+        section: view.section.clone(),
         display: raw_display_from(&view.display),
         title: None,
         columns: None,
@@ -676,6 +701,40 @@ mod tests {
     #[test]
     fn sort_round_trips_short_form_for_one_key_and_list_for_several() {
         let yaml = "views:\n- id: one\n  type: table\n  sort: created:desc\n- id: two\n  type: table\n  sort:\n  - priority:desc\n  - created\n";
+        let views = parse_views(yaml).unwrap();
+        assert_eq!(serialize_views(&views).unwrap(), yaml);
+    }
+
+    #[test]
+    fn parse_section_trims_the_name() {
+        let view =
+            parse_single("views:\n  - id: stats\n    type: table\n    section: \"  Charts \"\n");
+        assert_eq!(view.section.as_deref(), Some("Charts"));
+    }
+
+    #[test]
+    fn absent_section_is_none() {
+        let view = parse_single("views:\n  - id: stats\n    type: table\n");
+        assert_eq!(view.section, None);
+    }
+
+    #[test]
+    fn blank_section_is_rejected() {
+        let error = parse_views("views:\n  - id: stats\n    type: table\n    section: \"  \"\n")
+            .unwrap_err();
+        match error {
+            ViewsLoadError::Validation(errors) => assert!(matches!(
+                errors.as_slice(),
+                [ViewsValidationError::BlankSection { id }] if id == "stats"
+            )),
+            other => panic!("expected a validation error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn section_round_trips_and_is_omitted_when_absent() {
+        let yaml =
+            "views:\n- id: one\n  type: table\n  section: Charts\n- id: two\n  type: table\n";
         let views = parse_views(yaml).unwrap();
         assert_eq!(serialize_views(&views).unwrap(), yaml);
     }

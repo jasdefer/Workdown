@@ -286,6 +286,7 @@ mod checked_view_tests {
             id: id.to_owned(),
             where_clauses: Vec::new(),
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Table,
         }

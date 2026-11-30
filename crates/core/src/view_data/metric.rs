@@ -132,6 +132,7 @@ mod tests {
             id: "my-metric".into(),
             where_clauses: vec![],
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Metric { metrics: rows },
         }

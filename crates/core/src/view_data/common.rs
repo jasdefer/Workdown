@@ -543,6 +543,7 @@ mod tests {
             id: "v".to_owned(),
             where_clauses: vec![],
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig {
                 fields: fields.map(|names| names.into_iter().map(str::to_owned).collect()),
                 ..DisplayConfig::default()

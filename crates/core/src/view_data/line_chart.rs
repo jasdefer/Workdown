@@ -202,6 +202,7 @@ mod tests {
             id: "my-line".into(),
             where_clauses: vec![],
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig::default(),
             kind: ViewKind::LineChart {
                 x: x.to_owned(),

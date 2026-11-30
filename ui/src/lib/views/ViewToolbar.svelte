@@ -9,6 +9,7 @@
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api/client';
 	import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
+	import { viewHref } from './viewLink';
 
 	interface Props {
 		/** The view whose page hosts this toolbar. */
@@ -37,7 +38,7 @@
 </script>
 
 <div class="view-toolbar">
-	<a class="toolbar-action" href={`/views/${encodeURIComponent(viewId)}/edit`}>Edit view</a>
+	<a class="toolbar-action" href={`${viewHref(viewId)}/edit`}>Edit view</a>
 	<button
 		type="button"
 		class="toolbar-action danger"

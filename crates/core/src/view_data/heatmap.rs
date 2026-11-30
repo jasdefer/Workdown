@@ -162,6 +162,7 @@ mod tests {
             id: "my-heatmap".into(),
             where_clauses: vec![],
             sort_keys: vec![],
+            section: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Heatmap {
                 x: x.to_owned(),

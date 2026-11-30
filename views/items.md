@@ -66,11 +66,15 @@
 | [graph-item-open](../workdown-items/graph-item-open.md) | done |  |  |
 | [init-install-hooks](../workdown-items/init-install-hooks.md) | done | [polish](../workdown-items/polish.md) |  |
 | [item-body-links-dead](../workdown-items/item-body-links-dead.md) | done | [misc-work](../workdown-items/misc-work.md) |  |
+| [item-delete](../workdown-items/item-delete.md) | to_do | [misc-work](../workdown-items/misc-work.md) |  |
 | [item-detail-hide-optional-fields](../workdown-items/item-detail-hide-optional-fields.md) | done | [misc-work](../workdown-items/misc-work.md) | [item-overlay-redesign](../workdown-items/item-overlay-redesign.md) |
 | [item-detail-side-placement](../workdown-items/item-detail-side-placement.md) | done | [misc-work](../workdown-items/misc-work.md) | [item-overlay-redesign](../workdown-items/item-overlay-redesign.md) |
 | [item-mutations](../workdown-items/item-mutations.md) | done | [phase-04-visualization](../workdown-items/phase-04-visualization.md) | [foundation](../workdown-items/foundation.md) |
 | [item-overlay-redesign](../workdown-items/item-overlay-redesign.md) | done | [misc-work](../workdown-items/misc-work.md) |  |
+| [item-rename-everywhere](../workdown-items/item-rename-everywhere.md) | to_do | [misc-work](../workdown-items/misc-work.md) |  |
 | [item-value-origin](../workdown-items/item-value-origin.md) | done | [misc-work](../workdown-items/misc-work.md) |  |
+| [link-picker-item-names](../workdown-items/link-picker-item-names.md) | to_do | [misc-work](../workdown-items/misc-work.md) |  |
+| [link-value-display-field](../workdown-items/link-value-display-field.md) | to_do | [misc-work](../workdown-items/misc-work.md) |  |
 | [live-updates](../workdown-items/live-updates.md) | done | [server](../workdown-items/server.md) | [walking-skeleton](../workdown-items/walking-skeleton.md) |
 | [maintenance-review-2026-08](../workdown-items/maintenance-review-2026-08.md) | done |  |  |
 | [message-style-consistency](../workdown-items/message-style-consistency.md) | done | [maintenance-review-2026-08](../workdown-items/maintenance-review-2026-08.md) | [metric-row-check-unification](../workdown-items/metric-row-check-unification.md) |
@@ -79,6 +83,7 @@
 | [multi-project-design](../workdown-items/multi-project-design.md) | to_do | [multi-project-support](../workdown-items/multi-project-support.md) |  |
 | [multi-project-support](../workdown-items/multi-project-support.md) | to_do |  |  |
 | [mutations-slice](../workdown-items/mutations-slice.md) | done | [server](../workdown-items/server.md) | [first-view-end-to-end](../workdown-items/first-view-end-to-end.md) |
+| [new-item-form-value-origin](../workdown-items/new-item-form-value-origin.md) | to_do | [misc-work](../workdown-items/misc-work.md) |  |
 | [over-default-single-definition](../workdown-items/over-default-single-definition.md) | done | [maintenance-review-2026-08](../workdown-items/maintenance-review-2026-08.md) |  |
 | [phase-04-visualization](../workdown-items/phase-04-visualization.md) | done |  |  |
 | [polish](../workdown-items/polish.md) | done | [phase-04-visualization](../workdown-items/phase-04-visualization.md) | [view-authoring](../workdown-items/view-authoring.md) |
@@ -169,7 +174,7 @@
 | [view-filter-editor](../workdown-items/view-filter-editor.md) | done | [view-authoring](../workdown-items/view-authoring.md) | [remaining-read-views](../workdown-items/remaining-read-views.md), [schema-metadata-api](../workdown-items/schema-metadata-api.md), [view-write-backend](../workdown-items/view-write-backend.md) |
 | [view-kind-sync-guards](../workdown-items/view-kind-sync-guards.md) | done | [maintenance-review-2026-08](../workdown-items/maintenance-review-2026-08.md) | [render-flow-doc](../workdown-items/render-flow-doc.md) |
 | [view-order-in-extractor](../workdown-items/view-order-in-extractor.md) | done | [maintenance-review-2026-08](../workdown-items/maintenance-review-2026-08.md) |  |
-| [view-organization](../workdown-items/view-organization.md) | to_do | [misc-work](../workdown-items/misc-work.md) |  |
+| [view-organization](../workdown-items/view-organization.md) | done | [misc-work](../workdown-items/misc-work.md) |  |
 | [view-per-value-variants](../workdown-items/view-per-value-variants.md) | to_do | [misc-work](../workdown-items/misc-work.md) |  |
 | [view-presentation](../workdown-items/view-presentation.md) | done | [phase-04-visualization](../workdown-items/phase-04-visualization.md) | [server](../workdown-items/server.md) |
 | [view-sort-slot](../workdown-items/view-sort-slot.md) | done | [misc-work](../workdown-items/misc-work.md) |  |

@@ -6,7 +6,12 @@ import { planTour } from './plan';
 import { COMPACT_THRESHOLD, buildTour } from './scenes';
 import type { TourInput } from './scenes';
 
-const summary = (id: string, kind: ViewSummary['kind']): ViewSummary => ({ id, title: null, kind });
+const summary = (id: string, kind: ViewSummary['kind']): ViewSummary => ({
+	id,
+	title: null,
+	kind,
+	section: null
+});
 
 function input(views: ViewSummary[], data: Record<string, ViewData>): TourInput {
 	return {

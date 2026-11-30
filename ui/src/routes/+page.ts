@@ -2,6 +2,7 @@
 // to the empty-state component when no views exist.
 
 import { error, redirect } from '@sveltejs/kit';
+import { viewHref } from '$lib/views/viewLink';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ parent }) => {
@@ -21,7 +22,7 @@ export const load: PageLoad = async ({ parent }) => {
 
 	const first = layout.views[0];
 	if (first) {
-		redirect(307, `/views/${encodeURIComponent(first.id)}`);
+		redirect(307, viewHref(first.id));
 	}
 	// No views configured — `+page.svelte` renders the empty state.
 	return {};
