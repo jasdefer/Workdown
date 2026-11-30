@@ -25,7 +25,14 @@ export function dismissOnOutside(
 	inside: () => Element | null | undefined,
 	dismiss: () => void
 ): () => void {
+	// The click that opened the popover is still on its way up to the
+	// document when the effect registers this listener, so it would close
+	// the popover again at once whenever the opening button is not part
+	// of `inside` (the item slot's button that opens the timer pill).
+	// Only clicks made after the popover opened count.
+	const openedAt = performance.now();
 	const onClick = (event: MouseEvent) => {
+		if (event.timeStamp < openedAt) return;
 		if (event.target instanceof Node && inside()?.contains(event.target) === true) return;
 		dismiss();
 	};
