@@ -424,6 +424,7 @@ fields:
             where_clauses: Vec::new(),
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind,
         }

@@ -41,6 +41,16 @@ describe('slotOptions', () => {
 		{ name: 'related_to', field_type: 'links', inverse: null }
 	] as const;
 
+	it('never offers id, even when the schema declares it', () => {
+		const declared = [{ name: 'id', field_type: 'string', inverse: null }, ...fields] as const;
+		const slot = { accepts: [], inverseNames: false } as const;
+		expect(slotOptions(declared, slot).map((option) => option.value)).toEqual([
+			'status',
+			'depends_on',
+			'related_to'
+		]);
+	});
+
 	it('offers the fields of an accepted type, in schema order', () => {
 		const slot = { accepts: ['link', 'links'], inverseNames: false } as const;
 		expect(slotOptions(fields, slot).map((option) => option.value)).toEqual([

@@ -165,6 +165,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::GanttByDepth {
                 start: start.to_owned(),
@@ -182,6 +183,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::GanttByDepth {
                 start: start.to_owned(),
@@ -407,6 +409,7 @@ mod tests {
             where_clauses: vec!["team=b".into()],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::GanttByDepth {
                 start: "start".into(),

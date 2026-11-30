@@ -17,10 +17,11 @@
 //!   `ViewData` and its color legend) and the full project diagnostic
 //!   list (tier 3). The UI groups primary/secondary.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
+use serde::Deserialize;
 
 use workdown_core::model::views::{View, ViewSummary};
 use workdown_core::mutation_data::{CreateView, UpdateView, ViewDefinition, ViewMutationResult};
@@ -28,7 +29,7 @@ use workdown_core::operations::view_write::{
     create_view, delete_view, update_view, ViewWriteError, ViewWriteOutcome,
 };
 use workdown_core::parser::views::load_views;
-use workdown_core::view_data::{self, CheckedView, ViewPage};
+use workdown_core::view_data::{self, CheckedView, QuickFilterPick, ViewPage};
 use workdown_core::views_check;
 
 use crate::envelope::ApiResponse;
@@ -48,6 +49,32 @@ pub fn router() -> Router<AppState> {
         .route("/views/{id}/definition", get(get_view_definition))
 }
 
+/// Query string for `GET /api/views/{id}`: the reader's pick in the
+/// view's quick filter. Nothing here is persisted.
+///
+/// - `?pick=<value>` — the items holding that value;
+/// - `?pick=` (empty) — the items without a value;
+/// - no `pick` — no narrowing.
+///
+/// A value the quick filter does not offer, or any pick on a view
+/// without a quick filter, resolves to no narrowing as well — see
+/// [`workdown_core::view_data::quick_filter`]. The response says which
+/// pick it was narrowed by.
+#[derive(Deserialize)]
+struct ViewQuery {
+    pick: Option<String>,
+}
+
+impl ViewQuery {
+    fn pick(self) -> QuickFilterPick {
+        match self.pick {
+            None => QuickFilterPick::All,
+            Some(value) if value.is_empty() => QuickFilterPick::NoValue,
+            Some(value) => QuickFilterPick::Value { value },
+        }
+    }
+}
+
 async fn list_views(State(state): State<AppState>) -> ApiResponse<Vec<ViewSummary>> {
     match load_state_project(&state) {
         Err(response) => response,
@@ -62,7 +89,11 @@ async fn list_views(State(state): State<AppState>) -> ApiResponse<Vec<ViewSummar
     }
 }
 
-async fn get_view(State(state): State<AppState>, Path(id): Path<String>) -> ApiResponse<ViewPage> {
+async fn get_view(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<ViewQuery>,
+) -> ApiResponse<ViewPage> {
     let project = match load_state_project(&state) {
         Ok(project) => project,
         Err(response) => return response,
@@ -101,7 +132,14 @@ async fn get_view(State(state): State<AppState>, Path(id): Path<String>) -> ApiR
     };
 
     // Tier 3: extract and return the view data with its color legend.
-    let page = view_data::extract_page(checked, &project.store, &project.schema, &project.calendar);
+    let page = view_data::extract_page(
+        checked,
+        &query.pick(),
+        &project.store,
+        &project.schema,
+        &project.resources,
+        &project.calendar,
+    );
     ApiResponse::ok_with(page, diagnostics)
 }
 

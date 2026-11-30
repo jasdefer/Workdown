@@ -108,6 +108,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: sort.into_iter().map(str::to_owned).collect(),
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Table,
         }

@@ -60,6 +60,14 @@ pub struct View {
     /// refuses a blank name.
     pub section: Option<String>,
 
+    /// The field the web UI's view page offers as a quick filter: the
+    /// reader picks one of its values and the view narrows to it, on
+    /// top of `where_clauses`. `None` for a view without one. The pick
+    /// itself is never stored here — see
+    /// [`crate::view_data::quick_filter`]. `workdown render` ignores
+    /// the slot and writes the view unnarrowed.
+    pub quick_filter: Option<String>,
+
     /// Cross-cutting display roles for this view. Roles left unset here
     /// inherit the project-wide defaults from `config.yaml` — see
     /// [`View::with_display_defaults`].
@@ -610,6 +618,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Table,
         };
@@ -618,6 +627,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig {
                 title: Some("assignee".into()),
                 ..DisplayConfig::default()

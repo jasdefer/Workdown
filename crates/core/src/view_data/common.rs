@@ -545,6 +545,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig {
                 fields: fields.map(|names| names.into_iter().map(str::to_owned).collect()),
                 ..DisplayConfig::default()

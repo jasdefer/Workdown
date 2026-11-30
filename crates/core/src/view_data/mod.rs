@@ -30,6 +30,7 @@ pub mod graph;
 pub mod heatmap;
 pub mod line_chart;
 pub mod metric;
+pub mod quick_filter;
 pub mod table;
 mod traverse;
 pub mod tree;
@@ -43,6 +44,7 @@ use serde::Serialize;
 
 use crate::model::calendar::WorkingCalendar;
 use crate::model::diagnostic::Diagnostic;
+use crate::model::resources::Resources;
 use crate::model::schema::Schema;
 use crate::model::schema::Severity;
 use crate::model::views::{View, ViewKind};
@@ -65,6 +67,7 @@ pub use graph::{Edge, GraphData};
 pub use heatmap::{HeatmapCell, HeatmapData};
 pub use line_chart::{LineChartData, LinePoint, LineSeries};
 pub use metric::{MetricData, MetricRowData};
+pub use quick_filter::{QuickFilter, QuickFilterOption, QuickFilterPick};
 pub use table::{TableData, TableRow};
 pub use tree::{TreeData, TreeNode};
 pub use treemap::{TreemapData, TreemapNode};
@@ -168,18 +171,48 @@ pub struct ViewPage {
     /// What the view's tints mean; `None` when there is nothing to
     /// explain. See [`color_legend`](color_legend::color_legend).
     pub color_legend: Option<ColorLegend>,
+    /// The view's quick filter: the values on offer and the pick this
+    /// page was narrowed by. `None` when the view names none (or one
+    /// that cannot be used). See [`quick_filter`].
+    pub quick_filter: Option<QuickFilter>,
 }
 
 /// [`extract`], plus the frame the view page shows around the data.
+///
+/// `pick` is what the reader chose in the view's quick filter; the view
+/// is narrowed by it before anything is extracted, so the data, the
+/// legend's counts and the unplaced items all describe the same items.
+/// A view without a quick filter ignores it.
 pub fn extract_page(
     checked: CheckedView<'_>,
+    pick: &QuickFilterPick,
     store: &Store,
     schema: &Schema,
+    resources: &Resources,
     config_calendar: &WorkingCalendar,
 ) -> ViewPage {
+    let resolved = quick_filter::resolve(checked.view(), pick, store, schema, resources);
+
+    // The clause is built from a field the slot rule accepted and
+    // checked to parse, so the narrowed view is as cleared as the one
+    // it was made from.
+    let narrowed = resolved
+        .as_ref()
+        .and_then(|resolved| resolved.clause.as_ref())
+        .map(|clause| {
+            let mut view = checked.view().clone();
+            view.where_clauses.push(clause.clone());
+            view
+        });
+    let checked = narrowed.as_ref().map_or(checked, CheckedView);
+
     let view = extract(checked, store, schema, config_calendar);
     let color_legend = color_legend(checked.view(), &view, store, schema);
-    ViewPage { view, color_legend }
+    ViewPage {
+        view,
+        color_legend,
+        quick_filter: resolved.map(|resolved| resolved.quick_filter),
+    }
 }
 
 /// A view that `views_check` has cleared for extraction.
@@ -287,6 +320,7 @@ mod checked_view_tests {
             where_clauses: Vec::new(),
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Table,
         }

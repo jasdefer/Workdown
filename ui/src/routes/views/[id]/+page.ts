@@ -3,10 +3,15 @@
 
 import { error } from '@sveltejs/kit';
 import { api } from '$lib/api/client';
+import { ALL, pickForPage, pickRequestParam, samePick, savePick } from '$lib/views/quickFilter';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ params }) => {
-	const result = await api.getView(params.id);
+export const load: PageLoad = async ({ params, url }) => {
+	// The quick filter's pick: what the URL says, else what this browser
+	// remembers for the view. Only the pick's own parameters are read, so
+	// opening an item (`?item=`) does not refetch the view.
+	const { pick, remembered } = pickForPage(url.searchParams, params.id);
+	const result = await api.getView(params.id, pickRequestParam(pick));
 
 	if (result.status === 422) {
 		error(422, {
@@ -19,6 +24,14 @@ export const load: PageLoad = async ({ params }) => {
 			message: `View '${params.id}' is not configured in views.yaml.`,
 			diagnostics: result.diagnostics
 		});
+	}
+
+	// A remembered pick the view no longer offers (the person left the
+	// resource list, the quick filter was taken off the view) came back
+	// as "all": forget it, so it does not return with a namesake.
+	if (remembered && result.data) {
+		const applied = result.data.quick_filter?.picked ?? ALL;
+		if (!samePick(applied, pick)) savePick(params.id, null);
 	}
 
 	return {

@@ -14,9 +14,14 @@
 // `standaloneItemHref` is the page an item has outside any view.
 
 import { goto } from '$app/navigation';
+import { page } from '$app/state';
 
+// The rest of the query is kept: a view's quick filter keeps its pick
+// there, and opening an item must not switch the view under it.
 export function itemHref(id: string): string {
-	return `?item=${encodeURIComponent(id)}`;
+	const params = new URLSearchParams(page.url.search);
+	params.set('item', id);
+	return `?${params.toString()}`;
 }
 
 export function openItem(id: string): void {

@@ -187,6 +187,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::GanttByInitiative {
                 start: start.to_owned(),
@@ -204,6 +205,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::GanttByInitiative {
                 start: start.to_owned(),
@@ -468,6 +470,7 @@ mod tests {
             where_clauses: vec!["team=b".into()],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::GanttByInitiative {
                 start: "start".into(),
@@ -609,6 +612,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig {
                 title: Some("name".into()),
                 ..DisplayConfig::default()

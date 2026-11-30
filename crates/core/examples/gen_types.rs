@@ -78,9 +78,10 @@ use workdown_core::view_data::{
     BarChartBar, BarChartData, BoardColumn, BoardData, Card, CardField, ChartValue, ColorCount,
     ColorLegend, ColorMeaning, Column, ConditionEntry, Edge, GanttBar, GanttByDepthData,
     GanttByInitiativeData, GanttData, GraphData, HeatmapCell, HeatmapData, Initiative, ItemRef,
-    Level, LineChartData, LinePoint, LineSeries, MetricData, MetricRowData, SizeValue, TableData,
-    TableRow, TreeData, TreeNode, TreemapData, TreemapNode, UnplacedCard, UnplacedReason,
-    ValueEntry, ViewData, ViewPage, WorkloadBucket, WorkloadData, WorkloadUnit,
+    Level, LineChartData, LinePoint, LineSeries, MetricData, MetricRowData, QuickFilter,
+    QuickFilterOption, QuickFilterPick, SizeValue, TableData, TableRow, TreeData, TreeNode,
+    TreemapData, TreemapNode, UnplacedCard, UnplacedReason, ValueEntry, ViewData, ViewPage,
+    WorkloadBucket, WorkloadData, WorkloadUnit,
 };
 
 const FILE_HEADER: &str =
@@ -294,6 +295,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     exports.add::<ViewData>();
     exports.add::<ViewPage>();
     exports.add::<ColorLegend>();
+    exports.add::<QuickFilter>();
+    exports.add::<QuickFilterOption>();
+    exports.add::<QuickFilterPick>();
     exports.add::<ColorMeaning>();
     exports.add::<ConditionEntry>();
     exports.add::<ValueEntry>();
@@ -378,6 +382,14 @@ export const VIEW_SLOTS = {
 const SLOT_TABLE_FOOTER: &str =
     "} as const satisfies Record<ViewType, Readonly<Record<string, ViewSlot>>>;\n";
 
+/// Introduces the one slot every kind shares, emitted after the table.
+const QUICK_FILTER_SLOT_HEADER: &str = r#"
+/**
+ * The `quick_filter` slot, which every view kind takes: the field whose
+ * values the view page offers to narrow the view by.
+ */
+"#;
+
 /// Emit the view-slot table as a TypeScript constant.
 ///
 /// Not a ts-rs export: this is *data*, not a type. The web UI's view create
@@ -412,7 +424,21 @@ fn write_view_slots(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         entries.push_str(&format!("\t}}{kind_comma}\n"));
     }
 
-    let content = format!("{FILE_HEADER}{SLOT_TABLE_HEADER}{entries}{SLOT_TABLE_FOOTER}");
+    let quick_filter = view_slots::QUICK_FILTER;
+    let quick_filter_accepts: Vec<String> = quick_filter
+        .accepts
+        .iter()
+        .map(|field_type| format!("'{field_type}'"))
+        .collect();
+    let quick_filter_slot = format!(
+        "{QUICK_FILTER_SLOT_HEADER}export const QUICK_FILTER_SLOT: ViewSlot = {{\n\taccepts: [{}],\n\tinverseNames: {}\n}};\n",
+        quick_filter_accepts.join(", "),
+        quick_filter.inverse_names
+    );
+
+    let content =
+        format!("{FILE_HEADER}{SLOT_TABLE_HEADER}{entries}{SLOT_TABLE_FOOTER}{quick_filter_slot}");
+
     let path = dir.join("viewSlots.ts");
     std::fs::write(&path, &content)
         .map_err(|error| format!("write {}: {error}", path.display()))?;

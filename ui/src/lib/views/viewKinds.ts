@@ -226,6 +226,9 @@ export function slotOptions(
 ): SlotOption[] {
 	const options: SlotOption[] = [];
 	for (const field of fields) {
+		// A schema may declare `id` to describe it. No slot takes it: it is
+		// unique per item, and `views_check` refuses it in every one.
+		if (field.name === 'id') continue;
 		if (!fieldFits(field.field_type, slot.accepts)) continue;
 		options.push({ value: field.name, label: field.name });
 		if (slot.inverseNames && field.inverse !== null) {

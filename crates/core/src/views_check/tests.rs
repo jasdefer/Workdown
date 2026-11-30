@@ -119,6 +119,7 @@ fn one_view(kind: ViewKind) -> Views {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind,
         }],
@@ -133,6 +134,7 @@ fn view_with_where(kind: ViewKind, where_clauses: Vec<String>) -> Views {
             where_clauses,
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind,
         }],
@@ -147,6 +149,7 @@ fn view_with_display(kind: ViewKind, display: DisplayConfig) -> Views {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display,
             kind,
         }],
@@ -1800,6 +1803,7 @@ fn view_with_sort(kind: ViewKind, sort: Vec<String>) -> Views {
             where_clauses: vec![],
             sort_keys: sort,
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind,
         }],
@@ -2250,4 +2254,59 @@ fn metric_row_message_names_the_row() {
         "got: {}",
         diagnostics[0]
     );
+}
+
+// ── Quick filter ───────────────────────────────────────────
+
+fn view_with_quick_filter(field: &str) -> Views {
+    let mut views = one_view(ViewKind::Table);
+    views.views[0].quick_filter = Some(field.to_owned());
+    views
+}
+
+#[test]
+fn quick_filter_on_a_pickable_field_is_clean() {
+    let diagnostics = check_views(
+        &view_with_quick_filter("assignee"),
+        &simple_schema(),
+        test_views_path(),
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+/// The quick filter decorates the view page: a slot that cannot be
+/// used leaves a view that renders as before, so both findings are
+/// warnings and the view stays out of the unrenderable tier.
+#[test]
+fn quick_filter_naming_an_unknown_field_warns() {
+    let diagnostics = check_views(
+        &view_with_quick_filter("nonexistent"),
+        &simple_schema(),
+        test_views_path(),
+    );
+    assert!(matches!(
+        diagnostics.as_slice(),
+        [d] if d.severity == Severity::Warning && matches!(
+            view_kind(d),
+            ConfigDiagnosticKind::ViewUnknownField { location, field_name, .. }
+            if location.slot == "quick_filter" && field_name == "nonexistent"
+        )
+    ));
+}
+
+#[test]
+fn quick_filter_on_a_field_without_pickable_values_warns() {
+    let diagnostics = check_views(
+        &view_with_quick_filter("estimate"),
+        &simple_schema(),
+        test_views_path(),
+    );
+    assert!(matches!(
+        diagnostics.as_slice(),
+        [d] if d.severity == Severity::Warning && matches!(
+            view_kind(d),
+            ConfigDiagnosticKind::ViewFieldTypeMismatch { location, field_name, .. }
+            if location.slot == "quick_filter" && field_name == "estimate"
+        )
+    ));
 }

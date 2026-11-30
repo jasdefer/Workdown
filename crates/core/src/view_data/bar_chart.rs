@@ -122,6 +122,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::BarChart {
                 group_by: group_by.to_owned(),

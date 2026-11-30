@@ -192,6 +192,12 @@ struct RawView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     section: Option<String>,
 
+    // The field the view page offers as a quick filter. Allowed on
+    // every view type; whether it names a field that can be picked
+    // from is `views_check`'s question, and only a warning there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    quick_filter: Option<String>,
+
     // Cross-cutting display roles. Allowed on every view type; each
     // kind renders the roles it can place. Roles left unset inherit
     // the project defaults from `config.yaml` at render time.
@@ -418,6 +424,7 @@ fn convert_view(raw: RawView) -> Result<View, ViewsValidationError> {
         where_clauses: raw.where_clauses,
         sort_keys: raw.sort.map(SortSlot::into_keys).unwrap_or_default(),
         section,
+        quick_filter: raw.quick_filter,
         display: raw.display.unwrap_or_default(),
         kind,
     })
@@ -468,6 +475,7 @@ fn raw_view_from(view: &View) -> RawView {
         where_clauses: view.where_clauses.clone(),
         sort: SortSlot::from_keys(&view.sort_keys),
         section: view.section.clone(),
+        quick_filter: view.quick_filter.clone(),
         display: raw_display_from(&view.display),
         title: None,
         columns: None,
@@ -729,6 +737,16 @@ mod tests {
             )),
             other => panic!("expected a validation error, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn quick_filter_round_trips_and_is_omitted_when_absent() {
+        let source =
+            "views:\n- id: one\n  type: table\n  quick_filter: assignee\n- id: two\n  type: table\n";
+        let views = parse_views(source).unwrap();
+        assert_eq!(views.views[0].quick_filter.as_deref(), Some("assignee"));
+        assert_eq!(views.views[1].quick_filter, None);
+        assert_eq!(serialize_views(&views).unwrap(), source);
     }
 
     #[test]

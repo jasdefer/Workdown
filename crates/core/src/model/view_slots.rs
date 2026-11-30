@@ -94,6 +94,16 @@ const PLOTTABLE: &[FieldType] = &[
     FieldType::Duration,
 ];
 
+/// `GROUPABLE` plus `boolean`: what a quick filter can offer values of.
+const QUICK_FILTERABLE: &[FieldType] = &[
+    FieldType::Choice,
+    FieldType::Multichoice,
+    FieldType::String,
+    FieldType::List,
+    FieldType::Link,
+    FieldType::Links,
+    FieldType::Boolean,
+];
 const DATE: &[FieldType] = &[FieldType::Date];
 const DURATION: &[FieldType] = &[FieldType::Duration];
 const SINGLE_LINK: &[FieldType] = &[FieldType::Link];
@@ -181,6 +191,15 @@ pub const HEATMAP_Y: SlotSpec = SlotSpec::new("y", ANY);
 /// narrows it per function, and `views_check` applies that narrower rule;
 /// `count` rejects a `value:` outright.
 pub const AGGREGATE_VALUE: SlotSpec = SlotSpec::new("value", PLOTTABLE);
+
+/// The field a view's quick filter switches by — allowed on every kind,
+/// so it is not part of [`slots_of`].
+///
+/// Fields a reader can pick one value of: a set of named values, or a
+/// relation. Numbers, dates and durations have no such set (a view per
+/// distinct estimate is not a view anybody wants), and a color is
+/// derived presentation rather than something items are looked up by.
+pub const QUICK_FILTER: SlotSpec = SlotSpec::new("quick_filter", QUICK_FILTERABLE);
 
 /// Every structural slot of `kind`, in `views.yaml` reading order.
 ///

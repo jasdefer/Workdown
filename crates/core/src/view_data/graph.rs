@@ -146,6 +146,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Graph {
                 field: field.to_owned(),
@@ -373,6 +374,7 @@ mod tests {
             where_clauses: vec!["status=open".into()],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Graph {
                 field: "depends_on".into(),
@@ -430,6 +432,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Graph {
                 field: field.to_owned(),
@@ -517,6 +520,7 @@ mod tests {
             where_clauses: vec!["status=open".into()],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Graph {
                 field: "depends_on".into(),

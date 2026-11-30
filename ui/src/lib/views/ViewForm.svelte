@@ -39,6 +39,7 @@
 	} from './displayRoles';
 	import { prettifyId } from './prettify';
 	import { viewHref } from './viewLink';
+	import { QUICK_FILTER_SLOT } from '$lib/api/generated/viewSlots';
 	import {
 		AGGREGATES,
 		BUCKETS,
@@ -72,16 +73,24 @@
 	function seedFromDefinition(source: Record<string, unknown> | undefined): {
 		kind: ViewType;
 		section: string;
+		quickFilter: string;
 		slots: Record<string, unknown>;
 		display: DisplaySeed;
 	} {
 		if (source === undefined) {
-			return { kind: 'board', section: '', slots: {}, display: seedDisplay(undefined) };
+			return {
+				kind: 'board',
+				section: '',
+				quickFilter: '',
+				slots: {},
+				display: seedDisplay(undefined)
+			};
 		}
-		const { type, display, section, ...slots } = source;
+		const { type, display, section, quick_filter: quickFilter, ...slots } = source;
 		return {
 			kind: type as ViewType,
 			section: typeof section === 'string' ? section : '',
+			quickFilter: typeof quickFilter === 'string' ? quickFilter : '',
 			slots,
 			display: seedDisplay(display)
 		};
@@ -112,6 +121,9 @@
 	// The navigation section, kept out of the slots for the same reason:
 	// where a view is listed has nothing to do with its kind.
 	let section = $state(seeded.section);
+	// The field the view page offers as a quick filter; kind-independent
+	// like the section, so it is kept out of the slots too.
+	let quickFilter = $state(seeded.quickFilter);
 	// The sections other views already name, offered as suggestions so a
 	// view joins an existing section by picking it rather than by
 	// retyping its name exactly. A new section is made by typing one.
@@ -141,6 +153,14 @@
 		{ key: 'title', label: 'Title' },
 		{ key: 'subtitle', label: 'Subtitle' }
 	] as const;
+	// The fields a quick filter can switch by, plus the saved one when the
+	// schema no longer has it — it must stay visible to be changed.
+	const quickFilterOptions = $derived(
+		roleOptions(
+			slotOptions(schemaStore.fields, QUICK_FILTER_SLOT).map((option) => option.value),
+			quickFilter
+		)
+	);
 	// `none` is the tint's off switch, offered by its own entry.
 	const colorOptions = $derived(
 		roleOptions(colorCandidates, displayDraft.color === COLOR_NONE ? '' : displayDraft.color)
@@ -207,6 +227,9 @@
 		const sectionName = section.trim();
 		if (sectionName !== '') {
 			payload.section = sectionName;
+		}
+		if (quickFilter !== '') {
+			payload.quick_filter = quickFilter;
 		}
 		// The filter and the sort travel structured beside the definition;
 		// core serializes both into their `views.yaml` slots.
@@ -413,6 +436,22 @@
 			</select>
 			<span class="hint">None selected = the default fields.</span>
 		</div>
+	</div>
+
+	<div class="cross-cutting-section">
+		<label class="row">
+			<span class="label">Quick filter (optional)</span>
+			<select bind:value={quickFilter}>
+				<option value="">— none —</option>
+				{#each quickFilterOptions as option (option)}
+					<option value={option}>{option}</option>
+				{/each}
+			</select>
+		</label>
+		<p class="hint">
+			The view page lists this field's values, and one click narrows the view to a value: one board
+			for every person instead of one view each.
+		</p>
 	</div>
 
 	<div class="cross-cutting-section">

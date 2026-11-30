@@ -655,3 +655,99 @@ async fn put_filter_with_comma_member_returns_422_and_writes_nothing() {
         original
     );
 }
+
+// ── The quick filter at the render endpoint (GET /api/views/:id?pick=) ──
+
+const QUICK_FILTER_TABLE: &str =
+    "views:\n  - id: t\n    type: table\n    quick_filter: status\n    display:\n      fields: [id, status]\n";
+
+async fn row_ids(envelope: &Value) -> Vec<String> {
+    envelope["data"]["view"]["rows"]
+        .as_array()
+        .expect("rows array")
+        .iter()
+        .map(|row| row["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn quick_filter_project() -> (TempDir, AppState) {
+    let (directory, state) = temp_project();
+    let root = directory.path().to_path_buf();
+    write_item(&root, "task-open", "---\nstatus: open\n---\n");
+    write_item(&root, "task-done", "---\nstatus: done\n---\n");
+    write_item(&root, "task-bare", "---\n---\n");
+    write_views(&root, QUICK_FILTER_TABLE);
+    (directory, state)
+}
+
+#[tokio::test]
+async fn pick_narrows_the_view_and_is_reported_back() {
+    let (_directory, state) = quick_filter_project();
+
+    let response = get(state, "/api/views/t?pick=done").await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let envelope = body_json(response).await;
+    assert_eq!(row_ids(&envelope).await, ["task-done"]);
+    let quick_filter = &envelope["data"]["quick_filter"];
+    assert_eq!(quick_filter["field"], "status");
+    assert_eq!(
+        quick_filter["picked"],
+        json!({ "kind": "value", "value": "done" })
+    );
+    assert_eq!(
+        quick_filter["options"][0],
+        json!({ "value": "open", "label": "open" })
+    );
+}
+
+#[tokio::test]
+async fn empty_pick_keeps_the_items_without_a_value() {
+    let (_directory, state) = quick_filter_project();
+
+    let envelope = body_json(get(state, "/api/views/t?pick=").await).await;
+    assert_eq!(row_ids(&envelope).await, ["task-bare"]);
+    assert_eq!(
+        envelope["data"]["quick_filter"]["picked"],
+        json!({ "kind": "no_value" })
+    );
+}
+
+#[tokio::test]
+async fn no_pick_and_a_pick_not_on_offer_show_the_whole_view() {
+    let (_directory, state) = quick_filter_project();
+
+    let unpicked = body_json(get(state.clone(), "/api/views/t").await).await;
+    assert_eq!(row_ids(&unpicked).await.len(), 3);
+    assert_eq!(
+        unpicked["data"]["quick_filter"]["picked"],
+        json!({ "kind": "all" })
+    );
+
+    let stale = body_json(get(state, "/api/views/t?pick=archived").await).await;
+    assert_eq!(row_ids(&stale).await.len(), 3);
+    assert_eq!(
+        stale["data"]["quick_filter"]["picked"],
+        json!({ "kind": "all" })
+    );
+}
+
+/// A quick filter that cannot be used is a warning: the view renders
+/// as if the slot were absent, and the finding rides along.
+#[tokio::test]
+async fn unusable_quick_filter_renders_the_view_without_one() {
+    let (directory, state) = temp_project();
+    let root = directory.path().to_path_buf();
+    write_item(&root, "task-open", "---\nstatus: open\n---\n");
+    write_views(
+        &root,
+        "views:\n  - id: t\n    type: table\n    quick_filter: nope\n    display:\n      fields: [id, status]\n",
+    );
+
+    let envelope = body_json(get(state, "/api/views/t?pick=open").await).await;
+    assert_eq!(row_ids(&envelope).await, ["task-open"]);
+    assert!(envelope["data"]["quick_filter"].is_null());
+    let diagnostics = envelope["diagnostics"].as_array().unwrap();
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0]["severity"], "warning");
+}

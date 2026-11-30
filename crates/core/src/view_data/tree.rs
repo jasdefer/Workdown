@@ -134,6 +134,7 @@ mod tests {
             where_clauses: where_clauses.into_iter().map(str::to_owned).collect(),
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Tree {
                 field: field.to_owned(),

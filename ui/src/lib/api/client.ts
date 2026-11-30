@@ -120,8 +120,16 @@ export const PROJECT_LOGO_URL = `${PROJECT_URL}/logo`;
 
 export const api = {
 	getViews: () => request<ViewSummary[]>('GET', '/api/views'),
-	/** Fetch a view's data, as `views.yaml` defines the view. */
-	getView: (id: string) => request<ViewPage>('GET', `/api/views/${encodeURIComponent(id)}`),
+	/**
+	 * Fetch a view's data. `pick` is the reader's pick in the view's
+	 * quick filter (`quickFilter.ts` `pickRequestParam`): a value, `''`
+	 * for the items without one, omitted for the whole view. Nothing is
+	 * persisted.
+	 */
+	getView: (id: string, pick?: string) => {
+		const query = pick === undefined ? '' : `?pick=${encodeURIComponent(pick)}`;
+		return request<ViewPage>('GET', `/api/views/${encodeURIComponent(id)}${query}`);
+	},
 	/**
 	 * Create a view. `name` is slugged to the id server-side; `definition`
 	 * is the kind + slots (no id); `filter` and `sort` are the optional

@@ -146,6 +146,7 @@ pub fn evaluate(
             &mut out,
         );
         check_sort(view, &ctx, &mut out);
+        check_quick_filter(view, &ctx, &mut out);
     }
     out
 }
@@ -438,6 +439,32 @@ fn check_sort(view: &View, ctx: &ViewCheckContext, out: &mut Vec<Diagnostic>) {
             })),
         }
     }
+}
+
+// ── Quick filter (cross-cutting) ─────────────────────────────────────
+
+/// Check the view's `quick_filter:` field against
+/// [`view_slots::QUICK_FILTER`], with the findings an ordinary slot
+/// would get — but as warnings. The slot decorates the view page; a
+/// view whose quick filter names a field that was renamed away still
+/// renders exactly as before, so it must not be withheld. Extraction
+/// (`view_data::quick_filter`) leaves the quick filter out instead.
+fn check_quick_filter(view: &View, ctx: &ViewCheckContext, out: &mut Vec<Diagnostic>) {
+    let Some(field_name) = view.quick_filter.as_deref() else {
+        return;
+    };
+    let mut findings = Vec::new();
+    check_slot(
+        ctx,
+        SlotLocus::view(view.id.as_str()),
+        view_slots::QUICK_FILTER,
+        field_name,
+        &mut findings,
+    );
+    out.extend(findings.into_iter().map(|finding| Diagnostic {
+        severity: Severity::Warning,
+        ..finding
+    }));
 }
 
 // ── Slot helper ──────────────────────────────────────────────────────

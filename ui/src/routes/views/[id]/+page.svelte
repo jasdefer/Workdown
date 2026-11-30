@@ -1,5 +1,6 @@
 <!--
-  Single-view page: the head (the link to the view's form), the
+  Single-view page: the head (the view's quick filter when it has one,
+  and the link to the view's form), the
   diagnostic banner, the color legend when the view's tints have a
   stated meaning, then the `<ViewRenderer>` which dispatches on
   `data.result.data.view.type`. Everything that defines the view (its
@@ -13,14 +14,18 @@
   The item param is read here, not in `load()`: opening or closing an
   item changes only the query param, and a load that depended on it
   would refetch and re-render the whole view before the detail even
-  started loading. The view's load depends on the view id only.
+  started loading. The view's load depends on the view id and the quick
+  filter's pick only.
 -->
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { PageData } from './$types';
 	import DiagnosticBanner from '$lib/ui/DiagnosticBanner.svelte';
+	import type { QuickFilterPick } from '$lib/api/generated/QuickFilterPick';
 	import ColorLegend from '$lib/views/ColorLegend.svelte';
+	import QuickFilterBar from '$lib/views/QuickFilterBar.svelte';
+	import { savePick, searchWithPick } from '$lib/views/quickFilter';
 	import ViewRenderer from '$lib/views/ViewRenderer.svelte';
 	import { viewHref } from '$lib/views/viewLink';
 	import { placementStore } from '$lib/stores/placement.svelte';
@@ -41,10 +46,26 @@
 		};
 	});
 
-	// Closing the detail drops `?item=`; the param is read above, so
-	// this unmounts the chrome without touching the view's data.
+	// Closing the detail drops `?item=` and keeps the rest of the query
+	// (the quick filter's pick); the param is read above, so this
+	// unmounts the chrome without touching the view's data.
 	function closeDetail(): void {
-		void goto(viewHref(data.viewId), { keepFocus: true, noScroll: true });
+		const params = new URLSearchParams(page.url.search);
+		params.delete('item');
+		const query = params.toString();
+		void goto(`${viewHref(data.viewId)}${query === '' ? '' : `?${query}`}`, {
+			keepFocus: true,
+			noScroll: true
+		});
+	}
+
+	// A click in the quick filter: the pick goes into the URL, so this
+	// narrowing has an address, and into this browser's memory, so the
+	// view opens on it next time. Only this click is remembered; a pick
+	// that merely arrived in a link is not.
+	function pickQuickFilter(pick: QuickFilterPick): void {
+		savePick(data.viewId, pick);
+		void goto(searchWithPick(page.url.search, pick), { keepFocus: true, noScroll: true });
 	}
 
 	function onmutate(): void {
@@ -57,6 +78,9 @@
 <div class="view-layout" data-sveltekit-noscroll data-sveltekit-keepfocus>
 	<div class="view-page">
 		<div class="view-head">
+			{#if data.result.data?.quick_filter}
+				<QuickFilterBar quickFilter={data.result.data.quick_filter} onpick={pickQuickFilter} />
+			{/if}
 			<a class="head-action" href={`${viewHref(data.viewId)}/edit`}>Edit view</a>
 		</div>
 
@@ -110,14 +134,16 @@
 	}
 
 	/* The head's first row: what a reader does with the view on the left
-	   (nothing yet), its one authoring link on the right. */
+	   (its quick filter), its one authoring link on the right. */
 	.view-head {
 		display: flex;
-		justify-content: flex-end;
+		align-items: flex-start;
 		gap: var(--space-3);
 	}
 
 	.head-action {
+		margin-left: auto;
+		flex-shrink: 0;
 		color: var(--color-fg-muted);
 		font-size: var(--text-sm);
 		text-decoration: none;

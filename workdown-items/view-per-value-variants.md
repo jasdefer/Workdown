@@ -67,8 +67,8 @@ Decided for the implementation:
   link carrying one of the parameters shows the saved view. ADR-008
   loses its first rung, the per-session override.
 
-Implemented on the branch on 2026-11-30 (all CI gates run locally,
-form and page clicked through in a browser), not yet committed.
+Implemented and committed on the branch on 2026-11-30 (all CI gates
+run locally, form and page clicked through in a browser).
 
 The head after both steps:
 
@@ -114,10 +114,38 @@ Color by Status   ■ To do 4   ■ In progress 2   ■ Done 9
   through `testing/storageStub.ts`). `displayOverride.ts` is the
   per-view precedent and leaves with the display bar in step 1.
 
-### Still open
+Decided for the implementation:
 
-- The name of the slot in `views.yaml` (`switch_by`, `quick_filter`,
-  ...; `group` and `group_by` are taken).
-- The name of the URL parameter.
-- What `workdown render` writes for such a view. The unfiltered view is
-  the obvious candidate.
+- **The slot is `quick_filter:`**, on every view kind, charts and
+  metrics included: the pick narrows the items before the view
+  computes anything.
+- **`workdown render` ignores the slot** and writes the whole view,
+  the way it ignores `section:`. One file per value would be a topic
+  of its own.
+- **A slot that cannot be used is a warning.** An unknown field, or
+  one of a type without values to pick from, leaves a view that
+  renders as before; it is shown without a quick filter and the
+  banner says why.
+- **A pick that no longer exists shows the whole view.** A value the
+  quick filter does not offer (a person who left the resource list)
+  resolves to "All", and a remembered pick of that kind is forgotten.
+- **The pick in the URL**: `?pick=ben` for a value, `?pick=` (empty)
+  for the items without one, `?pick-all` for the whole view. "All"
+  has a spelling of its own because a URL that says nothing means
+  "what this browser remembers". Opening and closing an item keeps
+  the pick in the URL.
+- **Values taken from the items** come from the items the view's own
+  `where:` lets through, so no entry is offered that is certain to be
+  empty. A `resource:` without entries falls back to them too.
+- **In the form**: "Quick filter (optional)" above the filter,
+  offering the fields the slot takes.
+- **The remembered pick** is `workdown.quickFilter.<view id>` in
+  `views/quickFilter.ts`.
+
+Left out, and not asked for: several fields per view, a count on
+each entry, item titles instead of ids as the labels of a relation's
+values.
+
+Implemented on the branch on 2026-11-30 (all CI gates run locally,
+the quick filter clicked through in a browser against a project with
+people).
