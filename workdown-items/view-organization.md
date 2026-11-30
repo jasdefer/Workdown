@@ -26,3 +26,8 @@ project, and a reader finds a view without scanning the whole list.
 
 This item is only the feature idea. The implementer decides all details
 after thinking them through.
+
+- Point to consider: `view-per-value-variants` describes one cause of a
+  full navigation, the same view saved once per person. A structure
+  chosen here (groups, for instance) might settle that item's
+  navigation half as well.

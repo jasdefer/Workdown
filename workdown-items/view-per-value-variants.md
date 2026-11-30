@@ -40,6 +40,10 @@ The implementer decides all of this after thinking it through.
   general board is narrowed to a person on the fly.
 - Grouping in the navigation: the variants stay separate views but
   collapse under one entry.
+- `view-organization` might already settle this item, or part of it:
+  if views can be grouped in the navigation, the per-person copies no
+  longer fill it up. The copied definitions would remain. It may be
+  worth looking at the two items together.
 - Points to consider: where the list of values comes from (resource,
   the field's `values`, the values present in the items), whether "me"
   can be a value, what `workdown render` produces for such a view, and
