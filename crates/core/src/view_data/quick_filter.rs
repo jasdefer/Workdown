@@ -35,7 +35,9 @@
 //! picked from ([`view_slots::QUICK_FILTER`]), is a `views_check`
 //! *warning*: the view itself is fine, so it renders, without a quick
 //! filter. That is why resolution here returns `None` instead of
-//! assuming the slot was validated.
+//! assuming the slot was validated. Both ask
+//! [`SlotSpec::fit`](view_slots::SlotSpec::fit), so the warning and the
+//! missing quick filter always go together.
 
 use std::collections::BTreeSet;
 
@@ -107,13 +109,10 @@ pub(super) fn resolve(
     resources: &Resources,
 ) -> Option<Resolved> {
     let field = view.quick_filter.as_deref()?;
+    // The same question `views_check` words its warning from, asked of
+    // the same rule — a slot the check warned about is left out here.
+    view_slots::QUICK_FILTER.fit(field, schema).ok()?;
     let definition = schema.fields.get(field)?;
-    if !view_slots::QUICK_FILTER
-        .accepts
-        .contains(&definition.field_type())
-    {
-        return None;
-    }
 
     let options = options_for(view, field, definition, store, schema, resources);
     let picked = match requested {
