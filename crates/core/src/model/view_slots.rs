@@ -1,6 +1,6 @@
 //! Which field types each view kind's structural slots accept.
 //!
-//! One statement of the rule, three consumers:
+//! One statement of the rule, and everyone who needs it asks here:
 //!
 //! - [`crate::views_check`] validates `views.yaml` against it, and words its
 //!   mismatch diagnostics with [`describe`] so the prose and the list cannot
@@ -23,6 +23,20 @@
 //! which is where a rule that spans two slots belongs. So does the
 //! acyclicity requirement on link slots — a property of the field's config
 //! rather than of its type.
+//!
+//! Two groups of slots are stated here:
+//!
+//! - the slots of one view kind, reached through [`slots_of`];
+//! - slots every kind takes. There is one, [`QUICK_FILTER`]. It is a
+//!   constant of its own and deliberately not in [`slots_of`], whose
+//!   entries are per kind; `gen_types` emits it beside the per-kind
+//!   table (`QUICK_FILTER_SLOT` in `viewSlots.ts`). A second slot of
+//!   this group follows that pattern: a constant here, a check in
+//!   `views_check` beside `check_quick_filter`, one more emitted
+//!   constant.
+//!
+//! What fits a slot is [`SlotSpec::fit`], the single statement of that
+//! question for every consumer.
 
 use crate::model::schema::{FieldType, Schema};
 use crate::model::views::{Aggregate, ViewType};

@@ -14,8 +14,13 @@
 //!   instead) → 200 with empty `data` and the full diagnostic list
 //!   (tier 2). The view can't render; the banner explains.
 //! - Project loaded, view is valid → 200 with a `ViewPage` (the
-//!   `ViewData` and its color legend) and the full project diagnostic
-//!   list (tier 3). The UI groups primary/secondary.
+//!   `ViewData`, its color legend and its quick filter) and the full
+//!   project diagnostic list (tier 3). The UI groups primary/secondary.
+//!
+//! `GET /api/views/{id}` takes one optional, non-persisting query
+//! parameter: `pick`, the reader's pick in the view's quick filter (see
+//! `ViewQuery`). The handler passes it to core and knows nothing about
+//! what it selects.
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;

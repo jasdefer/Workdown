@@ -183,6 +183,7 @@
 | [views-config-path](../workdown-items/views-config-path.md) | done | [foundation](../workdown-items/foundation.md) |  |
 | [views-cross-file-validation](../workdown-items/views-cross-file-validation.md) | done | [foundation](../workdown-items/foundation.md) |  |
 | [views-json-schema](../workdown-items/views-json-schema.md) | done | [foundation](../workdown-items/foundation.md) |  |
+| [views-schema-shared-slots](../workdown-items/views-schema-shared-slots.md) | to_do | [misc-work](../workdown-items/misc-work.md) |  |
 | [views-title-slot](../workdown-items/views-title-slot.md) | done | [renderers](../workdown-items/renderers.md) |  |
 | [views-validate-integration](../workdown-items/views-validate-integration.md) | done | [foundation](../workdown-items/foundation.md) | [views-config-path](../workdown-items/views-config-path.md), [views-cross-file-validation](../workdown-items/views-cross-file-validation.md), [foundation-cleanup](../workdown-items/foundation-cleanup.md) |
 | [views-yaml-design](../workdown-items/views-yaml-design.md) | done | [foundation](../workdown-items/foundation.md) |  |

@@ -149,3 +149,36 @@ values.
 Implemented on the branch on 2026-11-30 (all CI gates run locally,
 the quick filter clicked through in a browser against a project with
 people).
+
+### After the architecture review (2026-12-01)
+
+The branch was reviewed for structure before the pull request. Changed
+as a result, still on this branch:
+
+- **A pick is a condition, not filter text.** A view's `where:` and
+  `sort:` are parsed once, when the view is cleared for extraction,
+  and every view kind filters with the result. The pick joins as one
+  more condition. Before, it was written as a clause (`assignee=ben`)
+  and parsed again, which the grammar cannot do for every value: a tag
+  such as `why?` read as a different clause. Any value an item holds
+  can be picked now.
+- **Where a field's values come from is one rule in core**
+  (`value_source`): resource entries, declared values, yes and no, the
+  project's items, or nothing. The quick filter, the check of resource
+  references and the web app's filter builder follow it; the filter
+  builder reads the answer from the server and no longer works it out
+  from the field's type.
+- **What fits a slot is one function** beside the slot table. The
+  check's warning and the quick filter leaving itself out both ask it.
+- **The view page's query string has one owner**
+  (`views/viewPageQuery.ts`) for `?item=`, `?pick=` and `?pick-all`.
+  `views/quickFilter.ts` keeps what a pick is and the browser's memory
+  of it.
+- **Tests moved to their owner.** What a pick does to a view is
+  asserted in core at `extract_page`; the server keeps one contract
+  test for the `pick` parameter.
+- The form no longer carries unknown keys of a `display:` block
+  through a save; core refuses such keys, so there were none.
+
+Left for its own item: the shared slots in `views.schema.json`
+(`views-schema-shared-slots`).
