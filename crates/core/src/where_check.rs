@@ -56,10 +56,10 @@ use crate::model::date::parse_date;
 use crate::model::message::one_of;
 use crate::model::resources::Resources;
 use crate::model::schema::{is_relation_anchor, FieldTypeConfig, Schema};
-use crate::model::FieldValue;
 use crate::query::types::{Comparison, FieldReference, Operator, Predicate};
 use crate::resources_check::validatable_fields;
 use crate::store::Store;
+use crate::value_source;
 
 // ── Finding ──────────────────────────────────────────────────────────
 
@@ -379,23 +379,10 @@ fn known_item_ids(context: &CheckContext) -> HashSet<String> {
 /// errors — both stay on their item and both match), so a set that
 /// ignored them would call clauses dead that match today.
 fn held_values(field_name: &str, store: &Store) -> Vec<String> {
-    let mut values = Vec::new();
-    for item in store.all_items() {
-        match item.fields.get(field_name) {
-            Some(
-                FieldValue::String(value) | FieldValue::Choice(value) | FieldValue::Color(value),
-            ) => values.push(value.clone()),
-            Some(FieldValue::Link(target)) => values.push(target.as_str().to_owned()),
-            Some(FieldValue::Multichoice(members) | FieldValue::List(members)) => {
-                values.extend(members.iter().cloned());
-            }
-            Some(FieldValue::Links(targets)) => {
-                values.extend(targets.iter().map(|target| target.as_str().to_owned()));
-            }
-            _ => {}
-        }
-    }
-    values
+    store
+        .all_items()
+        .flat_map(|item| value_source::held_values(item, field_name))
+        .collect()
 }
 
 // ── Message shaping ──────────────────────────────────────────────────

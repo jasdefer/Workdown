@@ -12,6 +12,7 @@ views:
 
   - id: items-table
     type: table
+    quick_filter: status
     display:
       title: title
       fields: [id, title, status, parent]

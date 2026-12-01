@@ -51,6 +51,7 @@ use super::common::{
     as_date, as_duration_seconds, build_card, Card, UnplacedCard, UnplacedReason, ViewOrder,
 };
 use super::filter::filtered_items;
+use super::CheckedView;
 
 /// Seconds per day for ceil-to-days conversion.
 const SECONDS_PER_DAY: i64 = 86_400;
@@ -70,7 +71,7 @@ pub struct GanttBar {
     pub group: Option<String>,
 }
 
-pub fn extract_gantt(view: &View, store: &Store, schema: &Schema) -> GanttData {
+pub fn extract_gantt(view: &CheckedView<'_>, store: &Store, schema: &Schema) -> GanttData {
     let ViewKind::Gantt {
         start,
         end,
@@ -125,7 +126,7 @@ pub(super) struct GanttResolution<'a> {
 /// order — callers add their own bar sort (section-aware in
 /// `extract_gantt`, partition-then-(start,id) in by-initiative).
 pub(super) fn resolve_bars(
-    view: &View,
+    view: &CheckedView<'_>,
     store: &Store,
     schema: &Schema,
     cfg: &GanttResolution<'_>,
@@ -565,6 +566,7 @@ fn section_index(group_value: &Option<String>, section_order: &[String]) -> usiz
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view_data::test_support::checked;
     use chrono::NaiveDate;
 
     use crate::model::schema::{FieldTypeConfig, Schema};
@@ -578,6 +580,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Gantt {
                 start: start.to_owned(),
@@ -595,6 +598,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Gantt {
                 start: start.to_owned(),
@@ -612,6 +616,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Gantt {
                 start: start.to_owned(),
@@ -656,7 +661,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert_eq!(data.bars.len(), 1);
         assert_eq!(data.bars[0].card.id.as_str(), "a");
@@ -682,7 +687,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert_eq!(data.bars.len(), 1);
         assert_eq!(data.bars[0].start, day);
@@ -702,7 +707,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert!(data.bars.is_empty());
         assert_eq!(data.unplaced.len(), 1);
@@ -725,7 +730,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert_eq!(data.unplaced.len(), 1);
         match &data.unplaced[0].reason {
@@ -750,7 +755,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert!(data.bars.is_empty());
         match &data.unplaced[0].reason {
@@ -782,7 +787,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", Some("team"));
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert_eq!(data.bars[0].group.as_deref(), Some("eng"));
         assert_eq!(data.group_field.as_deref(), Some("team"));
@@ -804,7 +809,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", Some("team"));
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert_eq!(data.bars[0].group, None);
     }
@@ -846,7 +851,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         let bar_ids: Vec<&str> = data.bars.iter().map(|b| b.card.id.as_str()).collect();
         // a/b share the early start so id breaks the tie; c is later.
@@ -862,7 +867,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         let unplaced_ids: Vec<&str> = data.unplaced.iter().map(|u| u.card.id.as_str()).collect();
         assert_eq!(unplaced_ids, vec!["m", "z"]);
@@ -916,7 +921,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", Some("team"));
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         let groups: Vec<&str> = data
             .bars
@@ -960,7 +965,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", Some("squad"));
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         let groups: Vec<&str> = data
             .bars
@@ -1002,7 +1007,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", Some("parent"));
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert_eq!(data.bars[0].group.as_deref(), Some("epic-x"));
     }
@@ -1036,7 +1041,7 @@ mod tests {
         );
         let view = gantt_view("start", "end", Some("team"));
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         let ids: Vec<&str> = data.bars.iter().map(|b| b.card.id.as_str()).collect();
         assert_eq!(ids, vec!["with-team", "without-team"]);
@@ -1082,7 +1087,7 @@ mod tests {
         let (schema, store) = duration_store("a", start, 5 * 86_400);
         let view = gantt_view_duration("start", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert_eq!(data.bars.len(), 1);
         assert_eq!(data.bars[0].start, start);
@@ -1097,7 +1102,7 @@ mod tests {
         let (schema, store) = duration_store("a", start, 4 * 3_600);
         let view = gantt_view_duration("start", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert_eq!(data.bars.len(), 1);
         assert_eq!(data.bars[0].start, start);
@@ -1112,7 +1117,7 @@ mod tests {
         let (schema, store) = duration_store("a", start, seconds);
         let view = gantt_view_duration("start", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert_eq!(data.bars.len(), 1);
         assert_eq!(data.bars[0].end, ymd(2026, 1, 17));
@@ -1125,7 +1130,7 @@ mod tests {
         let (schema, store) = duration_store("a", start, 86_400);
         let view = gantt_view_duration("start", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert_eq!(data.bars[0].start, start);
         assert_eq!(data.bars[0].end, start);
@@ -1138,7 +1143,7 @@ mod tests {
         let (schema, store) = duration_store("a", start, 86_401);
         let view = gantt_view_duration("start", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert_eq!(data.bars[0].end, ymd(2026, 1, 2));
     }
@@ -1156,7 +1161,7 @@ mod tests {
         );
         let view = gantt_view_duration("start", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert!(data.bars.is_empty());
         match &data.unplaced[0].reason {
@@ -1178,7 +1183,7 @@ mod tests {
         );
         let view = gantt_view_duration("start", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         match &data.unplaced[0].reason {
             UnplacedReason::MissingValue { field } => assert_eq!(field, "start"),
@@ -1192,7 +1197,7 @@ mod tests {
         let (schema, store) = duration_store("a", start, 0);
         let view = gantt_view_duration("start", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert!(data.bars.is_empty());
         match &data.unplaced[0].reason {
@@ -1207,7 +1212,7 @@ mod tests {
         let (schema, store) = duration_store("a", start, -2 * 86_400);
         let view = gantt_view_duration("start", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert!(data.bars.is_empty());
         match &data.unplaced[0].reason {
@@ -1251,8 +1256,8 @@ mod tests {
         let end_view = gantt_view("start", "end", None);
         let dur_view = gantt_view_duration("start", "estimate", None);
 
-        let end_data = extract_gantt(&end_view, &store, &schema);
-        let dur_data = extract_gantt(&dur_view, &store, &schema);
+        let end_data = extract_gantt(&checked(&end_view), &store, &schema);
+        let dur_data = extract_gantt(&checked(&dur_view), &store, &schema);
 
         // Structural equivalence: same number of bars, same windows.
         assert_eq!(end_data.bars.len(), dur_data.bars.len());
@@ -1357,7 +1362,7 @@ mod tests {
         );
         let view = gantt_view_after("start", "depends_on", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert!(data.unplaced.is_empty(), "got {:?}", data.unplaced);
         assert_eq!(data.bars.len(), 3);
@@ -1407,7 +1412,7 @@ mod tests {
         );
         let view = gantt_view_after("start", "depends_on", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert!(data.unplaced.is_empty(), "got {:?}", data.unplaced);
         let d = data.bars.iter().find(|b| b.card.id == "d").unwrap();
@@ -1428,7 +1433,7 @@ mod tests {
         );
         let view = gantt_view_after("start", "depends_on", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert!(data.bars.is_empty());
         assert_eq!(data.unplaced.len(), 1);
@@ -1468,6 +1473,7 @@ mod tests {
             where_clauses: vec!["team=b".into()],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Gantt {
                 start: "start".to_owned(),
@@ -1478,7 +1484,7 @@ mod tests {
             },
         };
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert!(data.unplaced.is_empty(), "got {:?}", data.unplaced);
         assert_eq!(data.bars.len(), 1);
@@ -1509,7 +1515,7 @@ mod tests {
         );
         let view = gantt_view_after("start", "depends_on", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         // A is filtered in, also unplaces (missing duration).
         // B unplaces because A couldn't be resolved.
@@ -1555,7 +1561,7 @@ mod tests {
         );
         let view = gantt_view_after("start", "depends_on", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         let b = data.bars.iter().find(|x| x.card.id == "b").unwrap();
         assert_eq!(b.start, ymd(2026, 1, 15));
@@ -1590,7 +1596,7 @@ mod tests {
         );
         let view = gantt_view_after("start", "depends_on", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         let b = data.bars.iter().find(|x| x.card.id == "b").unwrap();
         assert_eq!(b.start, ymd(2026, 1, 10));
@@ -1625,7 +1631,7 @@ mod tests {
         );
         let view = gantt_view_after("start", "depends_on", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert!(data.bars.is_empty());
         assert_eq!(data.unplaced.len(), 2);
@@ -1664,7 +1670,7 @@ mod tests {
         );
         let view = gantt_view_after("start", "parent", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert!(data.unplaced.is_empty(), "got {:?}", data.unplaced);
         let b = data.bars.iter().find(|x| x.card.id == "b").unwrap();
@@ -1691,8 +1697,8 @@ mod tests {
         let dur_view = gantt_view_duration("start", "estimate", None);
         let after_view = gantt_view_after("start", "depends_on", "estimate", None);
 
-        let dur_data = extract_gantt(&dur_view, &store, &schema);
-        let after_data = extract_gantt(&after_view, &store, &schema);
+        let dur_data = extract_gantt(&checked(&dur_view), &store, &schema);
+        let after_data = extract_gantt(&checked(&after_view), &store, &schema);
 
         assert_eq!(dur_data.bars.len(), 1);
         assert_eq!(after_data.bars.len(), 1);
@@ -1713,7 +1719,7 @@ mod tests {
         );
         let view = gantt_view_after("start", "depends_on", "estimate", None);
 
-        let data = extract_gantt(&view, &store, &schema);
+        let data = extract_gantt(&checked(&view), &store, &schema);
 
         assert!(data.bars.is_empty());
         match &data.unplaced[0].reason {

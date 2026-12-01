@@ -5,7 +5,8 @@
 // In a view the detail is driven by the `?item=` query param on the
 // current route, so navigation is just a relative URL change — the
 // view page reads the param and mounts the chrome, and the view's own
-// load, which does not depend on it, is left alone.
+// load, which does not depend on it, is left alone. The param itself,
+// and what shares the query with it, is `views/viewPageQuery.ts`.
 // `itemHref` is for real `<a>` links (table cells, tree titles,
 // references in a Markdown body);
 // `openItem` is for elements that can't be anchors (the draggable board
@@ -14,9 +15,13 @@
 // `standaloneItemHref` is the page an item has outside any view.
 
 import { goto } from '$app/navigation';
+import { page } from '$app/state';
+import { withItem } from '$lib/views/viewPageQuery';
 
+// The rest of the current query is kept (`viewPageQuery.ts` knows what
+// else lives there): opening an item must not switch the view under it.
 export function itemHref(id: string): string {
-	return `?item=${encodeURIComponent(id)}`;
+	return withItem(page.url.search, id);
 }
 
 export function openItem(id: string): void {

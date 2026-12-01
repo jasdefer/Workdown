@@ -150,15 +150,16 @@ pub fn build_card(item: &WorkItem, schema: &Schema, view: &View) -> Card {
 /// every surface that tints (view extractors and the item detail).
 ///
 /// By the time extraction runs, the role's upper rungs are already
-/// merged into one value (session override › view `display:` › config
+/// merged into one value (view `display:` › config
 /// defaults — see [`DisplayConfig::or_inherit`]):
 ///
 /// - [`ColorRole::None`] — tinting is off; resolves to no field.
 /// - [`ColorRole::Field`] — that field, provided it exists and is
 ///   `color`-typed. Anything else falls through to the fallback:
 ///   `views_check` guarantees view-level config and `config_check`
-///   guarantees the `defaults.display` entry, but a stale session
-///   override must degrade gracefully, not panic or mistint.
+///   guarantees the `defaults.display` entry, but extraction does
+///   not lean on either: a stale name degrades gracefully, it does
+///   not panic or mistint.
 /// - Unset (including `display: None`) — the fallback: the first
 ///   `color`-typed field in schema order, mirroring how the first
 ///   compatible `choice` field backs a board. Surfaces without a view
@@ -216,8 +217,8 @@ pub(super) fn color_hex(value: &FieldValue) -> Option<String> {
 /// Names that resolve neither in `schema.fields` nor to the virtual
 /// `id` are dropped defensively: both the view's own role entries
 /// (`views_check`) and the `defaults.display` entries inherited from
-/// `config.yaml` (`config_check`) are validated, but a session override
-/// can still name a stale field, and the extractor must never panic.
+/// `config.yaml` (`config_check`) are validated, but the extractor does
+/// not lean on those checks and must never panic on a stale name.
 ///
 /// Returns borrowed names: `build_card` runs once per item, so handing
 /// out owned `String`s here would clone the whole field list per card.
@@ -544,6 +545,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig {
                 fields: fields.map(|names| names.into_iter().map(str::to_owned).collect()),
                 ..DisplayConfig::default()
@@ -554,8 +556,8 @@ mod tests {
 
     #[test]
     fn effective_fields_drops_stale_names_and_keeps_id() {
-        // A session override can name a field that was deleted since it
-        // was saved. This filter is load-bearing: without it,
+        // A role can name a field that was deleted since it was
+        // written. This filter is load-bearing: without it,
         // `build_column`'s expect panics on the stale name for
         // column-bearing views. The virtual `id` passes through.
         let schema = two_color_schema();
@@ -658,8 +660,8 @@ mod tests {
 
     #[test]
     fn stale_color_role_falls_back_to_schema_order() {
-        // A session override can outlive its field (deleted or retyped
-        // since it was saved) — degrade to the fallback, never panic.
+        // A role can outlive its field (deleted or retyped since it
+        // was written) — degrade to the fallback, never panic.
         let schema = two_color_schema();
         let deleted = display_with_color(Some(ColorRole::Field("gone".into())));
         assert_eq!(

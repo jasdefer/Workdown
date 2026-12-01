@@ -17,6 +17,7 @@ describe('specOfFieldSchema', () => {
 				duration_max: null,
 				pattern: null,
 				resource: null,
+				value_source: 'open',
 				aggregate: false,
 				inverse: null
 			})

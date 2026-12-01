@@ -16,13 +16,13 @@ views:
 - Each entry has a `type` that discriminates the type-specific slots.
 - `directory:` (optional) — output directory where `workdown render` writes view files, relative to project root. Defaults to `"views"`. See [Output paths](#output-paths).
 
-Every view entry also accepts four optional cross-cutting slots: `where:` (filters), `sort:` (item order), `display:` (display roles) and `section:` (where the web UI's navigation lists the view). All four are described below.
+Every view entry also accepts five optional cross-cutting slots: `where:` (filters), `sort:` (item order), `display:` (display roles), `section:` (where the web UI's navigation lists the view) and `quick_filter:` (the field the web UI's view page switches the view by). All five are described below.
 
 Unknown top-level fields are rejected. Unknown per-view slots are rejected.
 
 ## View types (v1)
 
-Every view type also accepts the cross-cutting optional slots `where:`, `sort:`, `display:` and `section:` on top of what the table below lists.
+Every view type also accepts the cross-cutting optional slots `where:`, `sort:`, `display:`, `section:` and `quick_filter:` on top of what the table below lists.
 
 `workdown render` writes one Markdown file per view (`<directory>/<id>.md`); the table lists what each renderer emits today.
 
@@ -154,6 +154,29 @@ views:
 - One level only: a view is in at most one section, and sections do not nest.
 - `workdown render` ignores the slot. It is not related to the `group:` slot of the gantt and line-chart types, which names a field.
 
+## Quick filter — `quick_filter:`
+
+One view, looked at once per value of a field. A team that wants the same board for every person names the field instead of keeping a copy of the view per person:
+
+```yaml
+views:
+  - id: status-board
+    type: board
+    field: status
+    quick_filter: assignee
+```
+
+The web UI's view page then lists the field's values next to "All" and "No value". One click narrows the view to the items holding that value, on top of the view's `where:`.
+
+- **Where the values come from**, first match wins: the entries of the field's `resource:` (shown by their `name`); the `values` of a `choice` or `multichoice` field; yes and no for a `boolean`; otherwise the values the view's own items hold — a parent, a tag, a free string. A person added to `resources.yaml` appears without touching the view.
+- **Which fields**: `choice`, `multichoice`, `string`, `list`, `link`, `links` and `boolean`. A number, date, duration or color has no set of values to pick from. A multi-valued field matches by membership: picking a tag shows the items that have it among their tags.
+- **One field per view**, and every view kind takes it, charts and metrics included: the pick narrows the items before the view computes anything.
+- **Up to six values are buttons; more become a dropdown.**
+- **The pick is the reader's, not the view's.** It is never written to `views.yaml`. It is in the page's address (`?pick=ben`, `?pick=` for the items without a value, `?pick-all` for the whole view), so a narrowed view can be linked, and the browser remembers the last pick per view: opening the view from the navigation lands on it. Following somebody else's link shows their pick and leaves the remembered one alone.
+- **A pick that no longer exists shows the whole view.** A person removed from the resource list, in a link or in a browser's memory, falls back to "All" rather than to an empty view.
+- **A slot that cannot be used is a warning, not an error**: an unknown field, or one of another type. The view is shown without a quick filter and `workdown validate` reports the slot.
+- `workdown render` ignores the slot and writes the whole view.
+
 ## Order — `sort:`
 
 The order a view lists its items in. One sort key as a string, or several as a list, each in the `workdown query --sort` grammar: a field name, optionally followed by `:asc` or `:desc`.
@@ -199,10 +222,9 @@ views:
 
 Resolution per role, first match wins:
 
-1. Runtime override in the web app (the Display bar; stored per browser in localStorage — it survives reloads, but is never written to `views.yaml`).
-2. The view's own `display:` block in `views.yaml`.
-3. Project-wide `defaults.display` in `config.yaml` — define roles once instead of repeating them on every view.
-4. Per-kind hardcoded fallback: `title` → the item `id`; `fields` → every schema field in declaration order; `subtitle` → nothing; `color` → the first `color`-typed field in schema order.
+1. The view's own `display:` block in `views.yaml` (in the web app: the Display section of the view form).
+2. Project-wide `defaults.display` in `config.yaml` — define roles once instead of repeating them on every view.
+3. Per-kind hardcoded fallback: `title` → the item `id`; `fields` → every schema field in declaration order; `subtitle` → nothing; `color` → the first `color`-typed field in schema order.
 
 - Every role is optional everywhere; a view with no `display:` block inherits entirely.
 - `fields` distinguishes absent from empty: omitting the key inherits down the ladder, while an explicit `fields: []` means "show no fields" (a quiet card, a zero-column table) and shadows lower rungs like any other set value.

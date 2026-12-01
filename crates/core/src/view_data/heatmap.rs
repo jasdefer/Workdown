@@ -18,13 +18,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 
 use crate::model::schema::Schema;
-use crate::model::views::{Aggregate, Bucket, View, ViewKind};
+use crate::model::views::{Aggregate, Bucket, ViewKind};
 use crate::model::WorkItem;
 use crate::store::Store;
 
 use super::aggregate::aggregate_bucket;
 use super::common::{build_card, group_keys, ChartValue, UnplacedCard, UnplacedReason, ViewOrder};
 use super::filter::filtered_items;
+use super::CheckedView;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct HeatmapData {
@@ -46,7 +47,7 @@ pub struct HeatmapCell {
     pub value: ChartValue,
 }
 
-pub fn extract_heatmap(view: &View, store: &Store, schema: &Schema) -> HeatmapData {
+pub fn extract_heatmap(view: &CheckedView<'_>, store: &Store, schema: &Schema) -> HeatmapData {
     let ViewKind::Heatmap {
         x,
         y,
@@ -144,6 +145,7 @@ pub fn extract_heatmap(view: &View, store: &Store, schema: &Schema) -> HeatmapDa
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view_data::test_support::checked;
     use chrono::NaiveDate;
 
     use crate::model::schema::FieldTypeConfig;
@@ -163,6 +165,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Heatmap {
                 x: x.to_owned(),
@@ -225,7 +228,7 @@ mod tests {
         );
         let view = heatmap_view("status", "team", None, Aggregate::Count, None);
 
-        let data = extract_heatmap(&view, &store, &schema);
+        let data = extract_heatmap(&checked(&view), &store, &schema);
 
         assert_eq!(data.x_labels, vec!["done", "open"]);
         assert_eq!(data.y_labels, vec!["eng", "ops"]);
@@ -277,7 +280,7 @@ mod tests {
         );
         let view = heatmap_view("day", "team", None, Aggregate::Count, Some(Bucket::Week));
 
-        let data = extract_heatmap(&view, &store, &schema);
+        let data = extract_heatmap(&checked(&view), &store, &schema);
 
         // 2026-01-05 is Monday of ISO week 02; 2026-01-07 is Wednesday of same week.
         assert_eq!(data.x_labels, vec!["2026-W02"]);
@@ -319,7 +322,7 @@ mod tests {
         );
         let view = heatmap_view("day", "team", None, Aggregate::Count, Some(Bucket::Month));
 
-        let data = extract_heatmap(&view, &store, &schema);
+        let data = extract_heatmap(&checked(&view), &store, &schema);
 
         assert_eq!(data.x_labels, vec!["2026-01", "2026-02"]);
     }
@@ -356,7 +359,7 @@ mod tests {
         );
         let view = heatmap_view("tags", "team", None, Aggregate::Count, None);
 
-        let data = extract_heatmap(&view, &store, &schema);
+        let data = extract_heatmap(&checked(&view), &store, &schema);
 
         assert_eq!(data.cells.len(), 2);
         for cell in &data.cells {
@@ -412,7 +415,7 @@ mod tests {
         );
         let view = heatmap_view("status", "team", Some("points"), Aggregate::Sum, None);
 
-        let data = extract_heatmap(&view, &store, &schema);
+        let data = extract_heatmap(&checked(&view), &store, &schema);
 
         assert_eq!(data.cells.len(), 1);
         assert!(matches!(data.cells[0].value, ChartValue::Number(n) if (n - 8.0).abs() < 1e-9));
@@ -444,7 +447,7 @@ mod tests {
         );
         let view = heatmap_view("status", "team", None, Aggregate::Count, None);
 
-        let data = extract_heatmap(&view, &store, &schema);
+        let data = extract_heatmap(&checked(&view), &store, &schema);
 
         assert!(data.cells.is_empty());
         match &data.unplaced[0].reason {
@@ -479,7 +482,7 @@ mod tests {
         );
         let view = heatmap_view("status", "team", None, Aggregate::Count, None);
 
-        let data = extract_heatmap(&view, &store, &schema);
+        let data = extract_heatmap(&checked(&view), &store, &schema);
 
         match &data.unplaced[0].reason {
             UnplacedReason::MissingValue { field } => assert_eq!(field, "team"),

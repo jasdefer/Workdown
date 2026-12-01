@@ -11,6 +11,8 @@
 //! [`CheckedView`] rather than a bare view so that having run it is a
 //! precondition the caller cannot skip. Extraction assumes those
 //! invariants hold; violating them is a programming error and panics.
+//! The `CheckedView` also carries the view's filter and order parsed,
+//! so extractors never read the `where:` and `sort:` text themselves.
 //!
 //! Items that pass the filter but can't be turned into the view's natural
 //! mark (a gantt bar, a chart point, a heatmap cell) end up in per-variant
@@ -30,6 +32,7 @@ pub mod graph;
 pub mod heatmap;
 pub mod line_chart;
 pub mod metric;
+pub mod quick_filter;
 pub mod table;
 mod traverse;
 pub mod tree;
@@ -43,9 +46,12 @@ use serde::Serialize;
 
 use crate::model::calendar::WorkingCalendar;
 use crate::model::diagnostic::Diagnostic;
+use crate::model::resources::Resources;
 use crate::model::schema::Schema;
 use crate::model::schema::Severity;
 use crate::model::views::{View, ViewKind};
+use crate::query::parse::{parse_sort, parse_where};
+use crate::query::types::{Predicate, SortSpec};
 use crate::store::Store;
 
 pub use bar_chart::{BarChartBar, BarChartData};
@@ -65,6 +71,7 @@ pub use graph::{Edge, GraphData};
 pub use heatmap::{HeatmapCell, HeatmapData};
 pub use line_chart::{LineChartData, LinePoint, LineSeries};
 pub use metric::{MetricData, MetricRowData};
+pub use quick_filter::{QuickFilter, QuickFilterOption, QuickFilterPick};
 pub use table::{TableData, TableRow};
 pub use tree::{TreeData, TreeNode};
 pub use treemap::{TreemapData, TreemapNode};
@@ -168,18 +175,41 @@ pub struct ViewPage {
     /// What the view's tints mean; `None` when there is nothing to
     /// explain. See [`color_legend`](color_legend::color_legend).
     pub color_legend: Option<ColorLegend>,
+    /// The view's quick filter: the values on offer and the pick this
+    /// page was narrowed by. `None` when the view names none (or one
+    /// that cannot be used). See [`quick_filter`].
+    pub quick_filter: Option<QuickFilter>,
 }
 
 /// [`extract`], plus the frame the view page shows around the data.
+///
+/// `pick` is what the reader chose in the view's quick filter; the view
+/// is narrowed by it before anything is extracted, so the data, the
+/// legend's counts and the unplaced items all describe the same items.
+/// A view without a quick filter ignores it.
 pub fn extract_page(
-    checked: CheckedView<'_>,
+    checked: &CheckedView<'_>,
+    pick: &QuickFilterPick,
     store: &Store,
     schema: &Schema,
+    resources: &Resources,
     config_calendar: &WorkingCalendar,
 ) -> ViewPage {
+    let resolved = quick_filter::resolve(checked, pick, store, schema, resources);
+
+    let narrowed = resolved
+        .as_ref()
+        .and_then(|resolved| resolved.narrowing.clone())
+        .map(|condition| checked.narrowed_by(condition));
+    let checked = narrowed.as_ref().unwrap_or(checked);
+
     let view = extract(checked, store, schema, config_calendar);
-    let color_legend = color_legend(checked.view(), &view, store, schema);
-    ViewPage { view, color_legend }
+    let color_legend = color_legend(checked, &view, store, schema);
+    ViewPage {
+        view,
+        color_legend,
+        quick_filter: resolved.map(|resolved| resolved.quick_filter),
+    }
 }
 
 /// A view that `views_check` has cleared for extraction.
@@ -193,8 +223,29 @@ pub fn extract_page(
 /// Wrapping is the only way to obtain [`extract`]'s first argument, so
 /// the assumption is something the compiler asks about rather than
 /// something a doc comment asks the caller to remember.
-#[derive(Clone, Copy)]
-pub struct CheckedView<'a>(&'a View);
+///
+/// Clearing is also where the view's filter and order are read: the
+/// `where:` clauses (the view's and each metric row's) and the `sort:`
+/// keys are parsed here, once, and every extractor filters with the
+/// result (`filter::filtered_items`). `views.yaml` keeps them as text;
+/// nothing below this type reads that text again. A condition that
+/// narrows the view at request time — the quick filter's pick — joins
+/// the parsed ones as a condition, so it is not limited to what the
+/// clause grammar can spell.
+///
+/// Reads as the [`View`] it cleared: `checked.kind`, `&checked.display`.
+#[derive(Clone)]
+pub struct CheckedView<'a> {
+    view: &'a View,
+    /// The view's `where:` clauses, plus whatever narrows it at request
+    /// time. All of them must match.
+    conditions: Vec<Predicate>,
+    /// Each metric row's own `where:` clauses, by row position. Empty
+    /// for every other kind.
+    row_conditions: Vec<Vec<Predicate>>,
+    /// The view's `sort:` keys.
+    sort: Vec<SortSpec>,
+}
 
 impl<'a> CheckedView<'a> {
     /// Clear `view` for extraction, or `None` when the check pinned an
@@ -205,17 +256,66 @@ impl<'a> CheckedView<'a> {
     /// narrowed list would clear a view whose error it simply left out.
     /// A *warning* pinned to the view clears — it describes a view that
     /// renders perfectly well.
+    ///
+    /// A `where:` clause or `sort:` key that does not parse withholds
+    /// clearance too, whatever `diagnostics` says: the check reports
+    /// each as an error, so this only ever catches a caller that left
+    /// that error out.
     pub fn new(view: &'a View, diagnostics: &[Diagnostic]) -> Option<Self> {
-        let cleared = !diagnostics.iter().any(|diagnostic| {
+        let withheld = diagnostics.iter().any(|diagnostic| {
             diagnostic.severity == Severity::Error && diagnostic.view_id() == Some(view.id.as_str())
         });
-        cleared.then_some(Self(view))
+        if withheld {
+            return None;
+        }
+
+        let row_conditions = match &view.kind {
+            ViewKind::Metric { metrics } => metrics
+                .iter()
+                .map(|row| parse_clauses(&row.where_clauses))
+                .collect::<Option<Vec<_>>>()?,
+            _ => Vec::new(),
+        };
+        let sort = view
+            .sort_keys
+            .iter()
+            .map(|key| parse_sort(key).ok())
+            .collect::<Option<Vec<_>>>()?;
+
+        Some(Self {
+            view,
+            conditions: parse_clauses(&view.where_clauses)?,
+            row_conditions,
+            sort,
+        })
     }
 
     /// The view this cleared.
-    pub fn view(self) -> &'a View {
-        self.0
+    pub fn view(&self) -> &'a View {
+        self.view
     }
+
+    /// The same view with one more condition its items must meet.
+    fn narrowed_by(&self, condition: Predicate) -> Self {
+        let mut narrowed = self.clone();
+        narrowed.conditions.push(condition);
+        narrowed
+    }
+}
+
+impl std::ops::Deref for CheckedView<'_> {
+    type Target = View;
+
+    fn deref(&self) -> &View {
+        self.view
+    }
+}
+
+fn parse_clauses(clauses: &[String]) -> Option<Vec<Predicate>> {
+    clauses
+        .iter()
+        .map(|clause| parse_where(clause).ok())
+        .collect()
 }
 
 /// Extract view data for rendering or JSON serialization.
@@ -230,12 +330,11 @@ impl<'a> CheckedView<'a> {
 /// `config.yaml`. Workload views fall back to it when they don't set
 /// their own `working_days:` override; other view kinds ignore it.
 pub fn extract(
-    checked: CheckedView<'_>,
+    view: &CheckedView<'_>,
     store: &Store,
     schema: &Schema,
     config_calendar: &WorkingCalendar,
 ) -> ViewData {
-    let view = checked.view();
     match &view.kind {
         ViewKind::BarChart { .. } => {
             ViewData::BarChart(bar_chart::extract_bar_chart(view, store, schema))
@@ -287,6 +386,7 @@ mod checked_view_tests {
             where_clauses: Vec::new(),
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Table,
         }
@@ -349,6 +449,16 @@ mod checked_view_tests {
             ),
         ];
         assert!(CheckedView::new(&view_named("board"), &diagnostics).is_none());
+    }
+
+    /// The filter is read when the view is cleared, so a clause that
+    /// does not parse withholds clearance even from a caller that left
+    /// the check's error out of `diagnostics`.
+    #[test]
+    fn an_unparseable_clause_withholds_clearance_on_its_own() {
+        let mut view = view_named("board");
+        view.where_clauses = vec!["no operator here".to_owned()];
+        assert!(CheckedView::new(&view, &[]).is_none());
     }
 
     /// An error pinned to a *different* view says nothing about this one.

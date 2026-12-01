@@ -175,7 +175,7 @@
 | [view-kind-sync-guards](../workdown-items/view-kind-sync-guards.md) | done | [maintenance-review-2026-08](../workdown-items/maintenance-review-2026-08.md) | [render-flow-doc](../workdown-items/render-flow-doc.md) |
 | [view-order-in-extractor](../workdown-items/view-order-in-extractor.md) | done | [maintenance-review-2026-08](../workdown-items/maintenance-review-2026-08.md) |  |
 | [view-organization](../workdown-items/view-organization.md) | done | [misc-work](../workdown-items/misc-work.md) |  |
-| [view-per-value-variants](../workdown-items/view-per-value-variants.md) | to_do | [misc-work](../workdown-items/misc-work.md) |  |
+| [view-per-value-variants](../workdown-items/view-per-value-variants.md) | in_progress | [misc-work](../workdown-items/misc-work.md) |  |
 | [view-presentation](../workdown-items/view-presentation.md) | done | [phase-04-visualization](../workdown-items/phase-04-visualization.md) | [server](../workdown-items/server.md) |
 | [view-sort-slot](../workdown-items/view-sort-slot.md) | done | [misc-work](../workdown-items/misc-work.md) |  |
 | [view-write-backend](../workdown-items/view-write-backend.md) | done | [view-authoring](../workdown-items/view-authoring.md) |  |
@@ -183,6 +183,7 @@
 | [views-config-path](../workdown-items/views-config-path.md) | done | [foundation](../workdown-items/foundation.md) |  |
 | [views-cross-file-validation](../workdown-items/views-cross-file-validation.md) | done | [foundation](../workdown-items/foundation.md) |  |
 | [views-json-schema](../workdown-items/views-json-schema.md) | done | [foundation](../workdown-items/foundation.md) |  |
+| [views-schema-shared-slots](../workdown-items/views-schema-shared-slots.md) | to_do | [misc-work](../workdown-items/misc-work.md) |  |
 | [views-title-slot](../workdown-items/views-title-slot.md) | done | [renderers](../workdown-items/renderers.md) |  |
 | [views-validate-integration](../workdown-items/views-validate-integration.md) | done | [foundation](../workdown-items/foundation.md) | [views-config-path](../workdown-items/views-config-path.md), [views-cross-file-validation](../workdown-items/views-cross-file-validation.md), [foundation-cleanup](../workdown-items/foundation-cleanup.md) |
 | [views-yaml-design](../workdown-items/views-yaml-design.md) | done | [foundation](../workdown-items/foundation.md) |  |

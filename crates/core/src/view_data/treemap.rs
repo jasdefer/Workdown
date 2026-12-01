@@ -27,6 +27,7 @@ use super::common::{
 };
 use super::filter::filtered_items;
 use super::traverse::{walk_forest, Traversal};
+use super::CheckedView;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct TreemapData {
@@ -44,7 +45,7 @@ pub struct TreemapNode {
     pub children: Vec<TreemapNode>,
 }
 
-pub fn extract_treemap(view: &View, store: &Store, schema: &Schema) -> TreemapData {
+pub fn extract_treemap(view: &CheckedView<'_>, store: &Store, schema: &Schema) -> TreemapData {
     let ViewKind::Treemap { group, size } = &view.kind else {
         panic!("extract_treemap called with non-treemap view kind");
     };
@@ -167,6 +168,7 @@ mod tests {
     use super::*;
     use crate::model::schema::{FieldTypeConfig, Schema};
     use crate::model::views::{DisplayConfig, View, ViewKind};
+    use crate::view_data::test_support::checked;
     use crate::view_data::test_support::{make_schema, make_store_with_files};
 
     fn treemap_view(group: &str, size: &str) -> View {
@@ -175,6 +177,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Treemap {
                 group: group.to_owned(),
@@ -234,7 +237,7 @@ mod tests {
         );
         let view = treemap_view("parent", "effort");
 
-        let data = extract_treemap(&view, &store, &schema);
+        let data = extract_treemap(&checked(&view), &store, &schema);
 
         assert!(close_enough(data.root.size, 8.0));
         assert_eq!(data.root.children.len(), 1);
@@ -258,7 +261,7 @@ mod tests {
         );
         let view = treemap_view("parent", "effort");
 
-        let data = extract_treemap(&view, &store, &schema);
+        let data = extract_treemap(&checked(&view), &store, &schema);
 
         assert!(close_enough(data.root.size, 5.0));
         let a = &data.root.children[0];
@@ -281,7 +284,7 @@ mod tests {
         );
         let view = treemap_view("parent", "effort");
 
-        let data = extract_treemap(&view, &store, &schema);
+        let data = extract_treemap(&checked(&view), &store, &schema);
 
         let root_node = &data.root.children[0];
         assert!(close_enough(root_node.size, 4.0));
@@ -309,7 +312,7 @@ mod tests {
         );
         let view = treemap_view("parent", "effort");
 
-        let data = extract_treemap(&view, &store, &schema);
+        let data = extract_treemap(&checked(&view), &store, &schema);
 
         // leaf is unplaced (no effort); intermediate has no surviving
         // children; root has no surviving children → everything cascades
@@ -333,7 +336,7 @@ mod tests {
         );
         let view = treemap_view("parent", "effort");
 
-        let data = extract_treemap(&view, &store, &schema);
+        let data = extract_treemap(&checked(&view), &store, &schema);
 
         assert_eq!(data.root.children.len(), 3);
         assert!(close_enough(data.root.size, 10.0));
@@ -353,7 +356,7 @@ mod tests {
         let (_tmp, store) = make_store_with_files(&schema, vec![]);
         let view = treemap_view("parent", "effort");
 
-        let data = extract_treemap(&view, &store, &schema);
+        let data = extract_treemap(&checked(&view), &store, &schema);
 
         assert!(data.root.card.is_none());
         assert!(data.root.children.is_empty());
@@ -373,7 +376,7 @@ mod tests {
         );
         let view = treemap_view("parent", "estimate");
 
-        let data = extract_treemap(&view, &store, &schema);
+        let data = extract_treemap(&checked(&view), &store, &schema);
 
         // 1h + 30min = 5400s; carried through as Duration variant.
         assert_eq!(data.root.size, SizeValue::Duration(5400));
@@ -391,7 +394,7 @@ mod tests {
         let (_tmp, store) = make_store_with_files(&schema, vec![]);
         let view = treemap_view("parent", "estimate");
 
-        let data = extract_treemap(&view, &store, &schema);
+        let data = extract_treemap(&checked(&view), &store, &schema);
 
         // No children → variant defaults to schema's field type.
         assert_eq!(data.root.size, SizeValue::Duration(0));
@@ -411,7 +414,7 @@ mod tests {
         );
         let view = treemap_view("parent", "effort");
 
-        let data = extract_treemap(&view, &store, &schema);
+        let data = extract_treemap(&checked(&view), &store, &schema);
 
         let child_ids: Vec<&str> = data.root.children[0]
             .children

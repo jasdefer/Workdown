@@ -10,12 +10,13 @@
 use serde::Serialize;
 
 use crate::model::schema::{FieldType, FieldTypeConfig, Schema};
-use crate::model::views::{View, ViewKind};
+use crate::model::views::ViewKind;
 use crate::model::{FieldValue, WorkItem};
 use crate::store::Store;
 
 use super::common::{build_card, Card};
 use super::filter::filtered_items;
+use super::CheckedView;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct BoardData {
@@ -37,7 +38,7 @@ pub struct BoardColumn {
     pub cards: Vec<Card>,
 }
 
-pub fn extract_board(view: &View, store: &Store, schema: &Schema) -> BoardData {
+pub fn extract_board(view: &CheckedView<'_>, store: &Store, schema: &Schema) -> BoardData {
     let ViewKind::Board { field } = &view.kind else {
         panic!("extract_board called with non-board view kind");
     };
@@ -126,6 +127,7 @@ mod tests {
     use super::*;
     use crate::model::schema::{FieldTypeConfig, Schema};
     use crate::model::views::{DisplayConfig, View, ViewKind};
+    use crate::view_data::test_support::checked;
     use crate::view_data::test_support::{make_item, make_schema, make_store};
 
     fn board_view(field: &str) -> View {
@@ -134,6 +136,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Board {
                 field: field.to_owned(),
@@ -162,7 +165,7 @@ mod tests {
         );
         let view = board_view("status");
 
-        let data = extract_board(&view, &store, &schema);
+        let data = extract_board(&checked(&view), &store, &schema);
 
         let values: Vec<Option<&str>> = data.columns.iter().map(|c| c.value.as_deref()).collect();
         assert_eq!(
@@ -184,7 +187,7 @@ mod tests {
         );
         let view = board_view("status");
 
-        let data = extract_board(&view, &store, &schema);
+        let data = extract_board(&checked(&view), &store, &schema);
 
         let open = data
             .columns
@@ -213,7 +216,7 @@ mod tests {
         );
         let view = board_view("status");
 
-        let data = extract_board(&view, &store, &schema);
+        let data = extract_board(&checked(&view), &store, &schema);
 
         let synthetic = data.columns.last().unwrap();
         assert_eq!(synthetic.value, None);
@@ -251,7 +254,7 @@ mod tests {
         );
         let view = board_view("status");
 
-        let data = extract_board(&view, &store, &schema);
+        let data = extract_board(&checked(&view), &store, &schema);
 
         let card = &data.columns[0].cards[0];
         // `red` resolves to its pinned hex — the UI only ever sees hex.
@@ -279,7 +282,7 @@ mod tests {
         );
         let view = board_view("status");
 
-        let data = extract_board(&view, &store, &schema);
+        let data = extract_board(&checked(&view), &store, &schema);
 
         assert_eq!(data.columns[0].cards[0].background, None);
     }
@@ -305,7 +308,7 @@ mod tests {
         );
         let view = board_view("tags");
 
-        let data = extract_board(&view, &store, &schema);
+        let data = extract_board(&checked(&view), &store, &schema);
 
         assert_eq!(data.columns[0].cards.len(), 1); // alpha
         assert_eq!(data.columns[1].cards.len(), 1); // beta
@@ -330,7 +333,7 @@ mod tests {
         );
         let view = board_view("tags");
 
-        let data = extract_board(&view, &store, &schema);
+        let data = extract_board(&checked(&view), &store, &schema);
 
         let synthetic = data.columns.last().unwrap();
         assert_eq!(synthetic.value, None);
@@ -364,7 +367,7 @@ mod tests {
             let store = make_store(&schema, vec![]);
             let view = board_view("group");
 
-            let data = extract_board(&view, &store, &schema);
+            let data = extract_board(&checked(&view), &store, &schema);
 
             assert_eq!(data.field_type, expected);
         }
@@ -384,7 +387,7 @@ mod tests {
         );
         let view = board_view("team");
 
-        let data = extract_board(&view, &store, &schema);
+        let data = extract_board(&checked(&view), &store, &schema);
 
         let values: Vec<Option<&str>> = data.columns.iter().map(|c| c.value.as_deref()).collect();
         assert_eq!(values, vec![Some("eng"), Some("ops"), None]);
@@ -424,7 +427,7 @@ mod tests {
         let mut view = board_view("status");
         view.sort_keys = vec!["points:desc".into()];
 
-        let data = extract_board(&view, &store, &schema);
+        let data = extract_board(&checked(&view), &store, &schema);
 
         let ids: Vec<&str> = data.columns[0]
             .cards
@@ -447,7 +450,7 @@ mod tests {
         );
         let view = board_view("status");
 
-        let data = extract_board(&view, &store, &schema);
+        let data = extract_board(&checked(&view), &store, &schema);
 
         let open = &data.columns[0];
         let ids: Vec<&str> = open.cards.iter().map(|card| card.id.as_str()).collect();

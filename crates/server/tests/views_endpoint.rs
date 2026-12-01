@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use serde_json::Value;
+use serde_json::{json, Value};
 use tower::ServiceExt;
 
 use workdown_core::parser::config::parse_config;
@@ -148,29 +148,35 @@ async fn unknown_view_id_returns_404_with_empty_body() {
     assert!(bytes.is_empty(), "404 body should be empty, got {bytes:?}");
 }
 
+/// The quick filter's contract at this endpoint: the `pick` parameter
+/// reaches core in its three spellings (a value, empty, absent), and
+/// the page says what there is to pick and what it was narrowed by.
+/// What a pick does to a view is core's to prove, at `extract_page`.
 #[tokio::test]
-async fn display_override_replaces_table_columns() {
-    let app = router(fixture_state());
-    // {"fields":["id","status"]} — overrides the view's configured columns.
-    let encoded = "%7B%22fields%22%3A%5B%22id%22%2C%22status%22%5D%7D";
-    let response = app
-        .oneshot(
-            Request::builder()
-                .uri(format!("/api/views/items-table?display={encoded}"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
+async fn get_view_takes_a_pick_and_returns_the_quick_filter() {
+    let picked_of = |uri: &'static str| async move {
+        let response = router(fixture_state())
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        body_json(response).await["data"]["quick_filter"].clone()
+    };
 
-    let envelope = body_json(response).await;
-    let columns = envelope["data"]["view"]["columns"]
-        .as_array()
-        .expect("columns");
-    let column_names: Vec<&str> = columns
-        .iter()
-        .map(|column| column["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(column_names, vec!["id", "status"]);
+    let by_value = picked_of("/api/views/items-table?pick=in_progress").await;
+    assert_eq!(by_value["field"], "status");
+    assert_eq!(
+        by_value["options"][0],
+        json!({ "value": "open", "label": "open" })
+    );
+    assert_eq!(
+        by_value["picked"],
+        json!({ "kind": "value", "value": "in_progress" })
+    );
+
+    let without_value = picked_of("/api/views/items-table?pick=").await;
+    assert_eq!(without_value["picked"], json!({ "kind": "no_value" }));
+
+    let unpicked = picked_of("/api/views/items-table").await;
+    assert_eq!(unpicked["picked"], json!({ "kind": "all" }));
 }

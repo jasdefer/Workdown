@@ -387,6 +387,7 @@ fn declared_values<'schema>(schema: &'schema Schema, field_name: &str) -> &'sche
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view_data::test_support::checked;
 
     use crate::model::views::{ColorRole, DisplayConfig, ViewKind};
     use crate::parser::schema::parse_schema;
@@ -424,6 +425,7 @@ fields:
             where_clauses: Vec::new(),
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind,
         }
@@ -447,6 +449,7 @@ fields:
                 .map(|(name, content)| (*name, content.as_str()))
                 .collect(),
         );
+        let view = &checked(view);
         let data = ViewData::Table(table::extract_table(view, &store, &schema));
         color_legend(view, &data, &store, &schema)
     }
@@ -725,7 +728,7 @@ fields:
         let view = view_of(ViewKind::Tree {
             field: "parent".to_owned(),
         });
-        let data = ViewData::Tree(tree::extract_tree(&view, &store, &schema));
+        let data = ViewData::Tree(tree::extract_tree(&checked(&view), &store, &schema));
 
         let legend = color_legend(&view, &data, &store, &schema).expect("legend");
         let ColorMeaning::ByValue { entries, .. } = legend.meaning else {

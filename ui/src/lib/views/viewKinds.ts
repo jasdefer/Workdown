@@ -32,15 +32,6 @@ export type Control =
 			slot: ViewSlot;
 			optional?: boolean;
 	  }
-	// An ordered list of field names (table/tree columns), constrained by
-	// type (empty `accepts` = any field).
-	| {
-			control: 'fieldList';
-			key: string;
-			label: string;
-			accepts: readonly FieldType[];
-			optional?: boolean;
-	  }
 	// The chart aggregate function.
 	| { control: 'aggregate'; key: string; label: string }
 	// Optional date-bucketing for heatmap axes.
@@ -52,11 +43,11 @@ export type Control =
 	// Workload's optional working-days override.
 	| { control: 'workingDays'; key: string; label: string };
 
-// Slots the create form owns rather than mirrors: `columns` is serialized
-// into the `fields` display role on save, which takes any field.
-const ANY_FIELD: readonly FieldType[] = [];
-
-/** Controls for each view kind, in form order. */
+/**
+ * Controls for each view kind, in form order. What an item shows (the
+ * display roles, a table's columns among them) is not a kind's business:
+ * the form edits it once for every kind, see `displayRoles.ts`.
+ */
 export const VIEW_KIND_CONTROLS: Record<ViewType, Control[]> = {
 	board: [
 		{
@@ -66,10 +57,7 @@ export const VIEW_KIND_CONTROLS: Record<ViewType, Control[]> = {
 			slot: VIEW_SLOTS.board.field
 		}
 	],
-	tree: [
-		{ control: 'field', key: 'field', label: 'Parent link', slot: VIEW_SLOTS.tree.field },
-		{ control: 'fieldList', key: 'columns', label: 'Columns', accepts: ANY_FIELD, optional: true }
-	],
+	tree: [{ control: 'field', key: 'field', label: 'Parent link', slot: VIEW_SLOTS.tree.field }],
 	graph: [
 		{ control: 'field', key: 'field', label: 'Relation', slot: VIEW_SLOTS.graph.field },
 		{
@@ -80,12 +68,8 @@ export const VIEW_KIND_CONTROLS: Record<ViewType, Control[]> = {
 			optional: true
 		}
 	],
-	// `columns` is a form-local slot: the create form serializes it into
-	// the `fields` display role (`display.fields`) on save. Optional —
-	// an unset role falls back to every schema field.
-	table: [
-		{ control: 'fieldList', key: 'columns', label: 'Columns', accepts: ANY_FIELD, optional: true }
-	],
+	// A table has no slot of its own: its columns are the `fields` role.
+	table: [],
 	gantt: [
 		{ control: 'ganttInput' },
 		{
@@ -242,6 +226,9 @@ export function slotOptions(
 ): SlotOption[] {
 	const options: SlotOption[] = [];
 	for (const field of fields) {
+		// A schema may declare `id` to describe it. No slot takes it: it is
+		// unique per item, and `views_check` refuses it in every one.
+		if (field.name === 'id') continue;
 		if (!fieldFits(field.field_type, slot.accepts)) continue;
 		options.push({ value: field.name, label: field.name });
 		if (slot.inverseNames && field.inverse !== null) {
@@ -271,12 +258,6 @@ export function isDefinitionComplete(kind: ViewType, definition: Record<string, 
 		switch (control.control) {
 			case 'field':
 				return control.optional === true || isFilledString(definition[control.key]);
-			case 'fieldList':
-				return (
-					control.optional === true ||
-					(Array.isArray(definition[control.key]) &&
-						(definition[control.key] as unknown[]).length > 0)
-				);
 			case 'aggregate':
 				return isFilledString(definition[control.key]);
 			case 'bucket':

@@ -23,7 +23,7 @@ use std::collections::HashSet;
 use serde::Serialize;
 
 use crate::model::schema::Schema;
-use crate::model::views::{View, ViewKind};
+use crate::model::views::ViewKind;
 use crate::model::WorkItemId;
 use crate::store::Store;
 use crate::walker::targets_of;
@@ -31,6 +31,7 @@ use crate::walker::targets_of;
 use super::common::{build_card, Card};
 use super::filter::filtered_items;
 use super::tree::{build_tree_data, TreeData};
+use super::CheckedView;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct GraphData {
@@ -54,7 +55,7 @@ pub struct Edge {
     pub to: WorkItemId,
 }
 
-pub fn extract_graph(view: &View, store: &Store, schema: &Schema) -> GraphData {
+pub fn extract_graph(view: &CheckedView<'_>, store: &Store, schema: &Schema) -> GraphData {
     let ViewKind::Graph { field, group_by } = &view.kind else {
         panic!("extract_graph called with non-graph view kind");
     };
@@ -136,6 +137,7 @@ mod tests {
     use crate::model::schema::{FieldTypeConfig, Schema};
     use crate::model::views::{DisplayConfig, View, ViewKind};
     use crate::model::FieldValue;
+    use crate::view_data::test_support::checked;
     use crate::view_data::test_support::{
         make_item, make_schema, make_store, make_store_with_files,
     };
@@ -146,6 +148,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Graph {
                 field: field.to_owned(),
@@ -187,7 +190,7 @@ mod tests {
         );
         let view = graph_view("depends_on");
 
-        let data = extract_graph(&view, &store, &schema);
+        let data = extract_graph(&checked(&view), &store, &schema);
 
         let node_ids: Vec<&str> = data.nodes.iter().map(|node| node.id.as_str()).collect();
         assert_eq!(node_ids, vec!["a", "b", "c"]);
@@ -224,7 +227,7 @@ mod tests {
         );
         let view = graph_view("parent");
 
-        let data = extract_graph(&view, &store, &schema);
+        let data = extract_graph(&checked(&view), &store, &schema);
 
         assert_eq!(data.edges.len(), 1);
         assert_eq!(data.edges[0].from.as_str(), "child");
@@ -250,7 +253,7 @@ mod tests {
         );
         let view = graph_view("dependents");
 
-        let data = extract_graph(&view, &store, &schema);
+        let data = extract_graph(&checked(&view), &store, &schema);
 
         let edge_pairs: Vec<(&str, &str)> = data
             .edges
@@ -272,7 +275,7 @@ mod tests {
         );
         let view = graph_view("depends_on");
 
-        let data = extract_graph(&view, &store, &schema);
+        let data = extract_graph(&checked(&view), &store, &schema);
 
         assert_eq!(data.nodes.len(), 2);
         assert!(data.edges.is_empty());
@@ -300,7 +303,7 @@ mod tests {
         );
         let view = graph_view("blocks");
 
-        let data = extract_graph(&view, &store, &schema);
+        let data = extract_graph(&checked(&view), &store, &schema);
 
         assert_eq!(data.edges.len(), 1);
         assert_eq!(data.edges[0].from.as_str(), "a");
@@ -329,7 +332,7 @@ mod tests {
         );
         let view = graph_view("depends_on");
 
-        let data = extract_graph(&view, &store, &schema);
+        let data = extract_graph(&checked(&view), &store, &schema);
 
         assert_eq!(data.edges.len(), 1);
     }
@@ -373,6 +376,7 @@ mod tests {
             where_clauses: vec!["status=open".into()],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Graph {
                 field: "depends_on".into(),
@@ -380,7 +384,7 @@ mod tests {
             },
         };
 
-        let data = extract_graph(&view, &store, &schema);
+        let data = extract_graph(&checked(&view), &store, &schema);
 
         assert_eq!(data.nodes.len(), 1);
         assert_eq!(data.nodes[0].id.as_str(), "b");
@@ -412,7 +416,7 @@ mod tests {
         );
         let view = graph_view("depends_on");
 
-        let data = extract_graph(&view, &store, &schema);
+        let data = extract_graph(&checked(&view), &store, &schema);
 
         let edge_pairs: Vec<(&str, &str)> = data
             .edges
@@ -430,6 +434,7 @@ mod tests {
             where_clauses: vec![],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Graph {
                 field: field.to_owned(),
@@ -468,7 +473,7 @@ mod tests {
         let schema = deps_schema();
         let store = make_store(&schema, vec![make_item("a", vec![], "")]);
         let view = graph_view("depends_on");
-        let data = extract_graph(&view, &store, &schema);
+        let data = extract_graph(&checked(&view), &store, &schema);
         assert!(data.group_by.is_none());
         assert!(data.groups.is_none());
     }
@@ -488,7 +493,7 @@ mod tests {
         );
         let view = graph_view_grouped("depends_on", "parent");
 
-        let data = extract_graph(&view, &store, &schema);
+        let data = extract_graph(&checked(&view), &store, &schema);
 
         let groups = data.groups.expect("group_by should populate groups");
         assert_eq!(groups.field, "parent");
@@ -517,6 +522,7 @@ mod tests {
             where_clauses: vec!["status=open".into()],
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Graph {
                 field: "depends_on".into(),
@@ -524,7 +530,7 @@ mod tests {
             },
         };
 
-        let data = extract_graph(&view, &store, &schema);
+        let data = extract_graph(&checked(&view), &store, &schema);
 
         let groups = data.groups.expect("groups present");
         let root_ids: Vec<&str> = groups.roots.iter().map(|n| n.id.as_str()).collect();

@@ -36,7 +36,7 @@ pub struct ItemDetail {
     /// rungs of the `color` role apply: `defaults.display.color` from
     /// `config.yaml` (including its `none` off switch), then the
     /// first-`color`-field-in-schema-order fallback. Per-view `display:`
-    /// blocks and session overrides never reach here.
+    /// blocks never reach here.
     pub background: Option<String>,
     /// Each schema-declared field the item has a value for, in schema
     /// order. Fields the item doesn't set are omitted — the editor pulls

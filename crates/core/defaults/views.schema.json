@@ -63,6 +63,12 @@
       "pattern": "\\S"
     },
 
+    "quickFilter": {
+      "type": "string",
+      "description": "Field the web UI's view page offers as a quick filter: the page lists the field's values next to \"All\" and \"No value\", and picking one narrows the view to the items holding it, on top of `where`. The values are the entries of the field's `resource:`, a `choice`/`multichoice` field's `values`, yes/no for a `boolean`, and otherwise the values the view's items hold. Takes a `choice`, `multichoice`, `string`, `list`, `link`, `links` or `boolean` field; any other field, or an unknown one, is a warning and the view is shown without a quick filter. The pick is never saved. `workdown render` ignores the slot.",
+      "minLength": 1
+    },
+
     "aggregate": {
       "type": "string",
       "description": "Aggregation function for chart and metric views.",
@@ -156,6 +162,7 @@
         "where": { "$ref": "#/$defs/where_clauses" },
         "display": { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":    { "$ref": "#/$defs/sort" },
         "field": { "$ref": "#/$defs/field_name" }
       },
@@ -172,6 +179,7 @@
         "where": { "$ref": "#/$defs/where_clauses" },
         "display": { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":    { "$ref": "#/$defs/sort" },
         "field": { "$ref": "#/$defs/field_name" }
       },
@@ -188,6 +196,7 @@
         "where":    { "$ref": "#/$defs/where_clauses" },
         "display":    { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":       { "$ref": "#/$defs/sort" },
         "field":    { "$ref": "#/$defs/field_name" },
         "group_by": { "$ref": "#/$defs/field_name" }
@@ -205,6 +214,7 @@
         "where": { "$ref": "#/$defs/where_clauses" },
         "display": { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":    { "$ref": "#/$defs/sort" }
       },
       "required": ["id", "type"],
@@ -220,6 +230,7 @@
         "where":    { "$ref": "#/$defs/where_clauses" },
         "display":    { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":       { "$ref": "#/$defs/sort" },
         "start":    { "$ref": "#/$defs/field_name" },
         "end":      { "$ref": "#/$defs/field_name" },
@@ -243,6 +254,7 @@
         "where":     { "$ref": "#/$defs/where_clauses" },
         "display":     { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":        { "$ref": "#/$defs/sort" },
         "start":     { "$ref": "#/$defs/field_name" },
         "end":       { "$ref": "#/$defs/field_name" },
@@ -269,6 +281,7 @@
         "where":      { "$ref": "#/$defs/where_clauses" },
         "display":      { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":         { "$ref": "#/$defs/sort" },
         "start":      { "$ref": "#/$defs/field_name" },
         "end":        { "$ref": "#/$defs/field_name" },
@@ -295,6 +308,7 @@
         "where":     { "$ref": "#/$defs/where_clauses" },
         "display":     { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":        { "$ref": "#/$defs/sort" },
         "group_by":  { "$ref": "#/$defs/field_name" },
         "value":     { "$ref": "#/$defs/field_name" },
@@ -314,6 +328,7 @@
         "where": { "$ref": "#/$defs/where_clauses" },
         "display": { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":    { "$ref": "#/$defs/sort" },
         "x":     { "$ref": "#/$defs/field_name" },
         "y":     { "$ref": "#/$defs/field_name" },
@@ -335,6 +350,7 @@
         "where":        { "$ref": "#/$defs/where_clauses" },
         "display":        { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":           { "$ref": "#/$defs/sort" },
         "start":        { "$ref": "#/$defs/field_name" },
         "end":          { "$ref": "#/$defs/field_name" },
@@ -354,6 +370,7 @@
         "where":   { "$ref": "#/$defs/where_clauses" },
         "display":   { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":      { "$ref": "#/$defs/sort" },
         "metrics": {
           "type": "array",
@@ -388,6 +405,7 @@
         "where": { "$ref": "#/$defs/where_clauses" },
         "display": { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":    { "$ref": "#/$defs/sort" },
         "group": { "$ref": "#/$defs/field_name" },
         "size":  { "$ref": "#/$defs/field_name" }
@@ -405,6 +423,7 @@
         "where":     { "$ref": "#/$defs/where_clauses" },
         "display":     { "$ref": "#/$defs/display" },
         "section": { "$ref": "#/$defs/section" },
+        "quick_filter": { "$ref": "#/$defs/quickFilter" },
         "sort":        { "$ref": "#/$defs/sort" },
         "x":         { "$ref": "#/$defs/field_name" },
         "y":         { "$ref": "#/$defs/field_name" },

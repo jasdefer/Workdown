@@ -22,11 +22,12 @@ Cards grouped into columns by `status`.
 - [Fill in a date when a status changes, instead of typing it by hand](../workdown-items/status-transition-dates.md)
 - [Major upgrades of the web UI's lint and SvelteKit toolchain](../workdown-items/ui-toolchain-upgrade.md)
 - [A view cannot say what it is for](../workdown-items/view-description.md)
-- [The same view once per person fills up the navigation](../workdown-items/view-per-value-variants.md)
+- [The slots every view kind takes are listed thirteen times in views.schema.json](../workdown-items/views-schema-shared-slots.md)
 
 ## in_progress
 - [Miscellaneous improvements](../workdown-items/misc-work.md)
 - [Derived field expressions](../workdown-items/schema-expressions.md)
+- [The same view once per person fills up the navigation](../workdown-items/view-per-value-variants.md)
 
 ## on_hold
 - [`and` / `or` / `not` in the expression grammar](../workdown-items/expression-logical-combinators.md)

@@ -26,6 +26,7 @@ use super::common::{
 };
 use super::filter::filtered_items;
 use super::traverse::{walk_forest, Traversal};
+use super::CheckedView;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct TreeData {
@@ -61,7 +62,7 @@ pub struct TreeNode {
     pub children: Vec<TreeNode>,
 }
 
-pub fn extract_tree(view: &View, store: &Store, schema: &Schema) -> TreeData {
+pub fn extract_tree(view: &CheckedView<'_>, store: &Store, schema: &Schema) -> TreeData {
     let ViewKind::Tree { field } = &view.kind else {
         panic!("extract_tree called with non-tree view kind");
     };
@@ -126,6 +127,7 @@ mod tests {
     use super::*;
     use crate::model::schema::{FieldTypeConfig, Schema};
     use crate::model::views::{DisplayConfig, View, ViewKind};
+    use crate::view_data::test_support::checked;
     use crate::view_data::test_support::{make_schema, make_store_with_files};
 
     fn tree_view(field: &str, where_clauses: Vec<&str>) -> View {
@@ -134,6 +136,7 @@ mod tests {
             where_clauses: where_clauses.into_iter().map(str::to_owned).collect(),
             sort_keys: vec![],
             section: None,
+            quick_filter: None,
             display: DisplayConfig::default(),
             kind: ViewKind::Tree {
                 field: field.to_owned(),
@@ -178,7 +181,7 @@ mod tests {
         );
         let view = tree_view("parent", vec![]);
 
-        let data = extract_tree(&view, &store, &schema);
+        let data = extract_tree(&checked(&view), &store, &schema);
 
         assert_eq!(data.roots.len(), 1);
         assert_eq!(data.roots[0].id.as_str(), "root");
@@ -208,7 +211,7 @@ mod tests {
         // what an ignored sort would produce.
         view.sort_keys = vec!["status".into()];
 
-        let data = extract_tree(&view, &store, &schema);
+        let data = extract_tree(&checked(&view), &store, &schema);
 
         let root_ids: Vec<&str> = data.roots.iter().map(|node| node.id.as_str()).collect();
         assert_eq!(root_ids, vec!["root-b", "root-a"]);
@@ -233,7 +236,7 @@ mod tests {
         );
         let view = tree_view("parent", vec![]);
 
-        let data = extract_tree(&view, &store, &schema);
+        let data = extract_tree(&checked(&view), &store, &schema);
 
         assert_eq!(data.roots.len(), 1);
         assert_eq!(data.roots[0].id.as_str(), "a");
@@ -253,7 +256,7 @@ mod tests {
         );
         let view = tree_view("parent", vec![]);
 
-        let data = extract_tree(&view, &store, &schema);
+        let data = extract_tree(&checked(&view), &store, &schema);
 
         let ids: Vec<&str> = data.roots.iter().map(|n| n.id.as_str()).collect();
         assert_eq!(ids, vec!["orphan", "root"]);
@@ -272,7 +275,7 @@ mod tests {
         );
         let view = tree_view("parent", vec!["status=open"]);
 
-        let data = extract_tree(&view, &store, &schema);
+        let data = extract_tree(&checked(&view), &store, &schema);
 
         // `a` is filtered out so `b` becomes a root; `c` stays under it.
         assert_eq!(data.roots.len(), 1);
@@ -286,7 +289,7 @@ mod tests {
         let (_tmp, store) = make_store_with_files(&schema, vec![]);
         let view = tree_view("parent", vec![]);
 
-        let data = extract_tree(&view, &store, &schema);
+        let data = extract_tree(&checked(&view), &store, &schema);
 
         assert!(data.roots.is_empty());
     }
@@ -304,7 +307,7 @@ mod tests {
         );
         let view = tree_view("parent", vec![]);
 
-        let data = extract_tree(&view, &store, &schema);
+        let data = extract_tree(&checked(&view), &store, &schema);
 
         let ids: Vec<&str> = data.roots.iter().map(|n| n.id.as_str()).collect();
         assert_eq!(ids, vec!["a", "m", "z"]);
@@ -324,7 +327,7 @@ mod tests {
         );
         let view = tree_view("parent", vec![]);
 
-        let data = extract_tree(&view, &store, &schema);
+        let data = extract_tree(&checked(&view), &store, &schema);
 
         let names: Vec<&str> = data
             .columns
@@ -343,7 +346,7 @@ mod tests {
         let (_tmp, store) = make_store_with_files(&schema, vec![]);
         let view = tree_view_with_columns("parent", vec![], vec!["id", "status"]);
 
-        let data = extract_tree(&view, &store, &schema);
+        let data = extract_tree(&checked(&view), &store, &schema);
 
         let types: Vec<FieldType> = data
             .columns
@@ -363,7 +366,7 @@ mod tests {
             make_store_with_files(&schema, vec![("a.md", "---\nstatus: open\n---\n")]);
         let view = tree_view_with_columns("parent", vec![], vec!["id", "status", "parent"]);
 
-        let data = extract_tree(&view, &store, &schema);
+        let data = extract_tree(&checked(&view), &store, &schema);
 
         let cells = &data.roots[0].cells;
         assert_eq!(cells[0], Some(FieldValue::String("a".into())));
@@ -384,7 +387,7 @@ mod tests {
         );
         let view = tree_view_with_columns("parent", vec![], vec!["status"]);
 
-        let data = extract_tree(&view, &store, &schema);
+        let data = extract_tree(&checked(&view), &store, &schema);
 
         assert_eq!(
             data.roots[0].cells,

@@ -3,8 +3,8 @@
   add/remove, emitting the complete clauses via `onchange`. It owns the row
   state but nothing view-specific — no seeding, preview, or persistence.
 
-  `FilterBar` wraps it for an existing view (seed / live preview / save);
-  the view-creation form embeds it to attach a filter at creation. Seeded
+  The view form embeds it for the view's filter, and a metric row for
+  its own. Seeded
   once from `initialClauses` at mount, so the host resolves that value
   first (and re-keys the component to re-seed, e.g. on reset).
 -->

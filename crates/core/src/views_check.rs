@@ -36,7 +36,7 @@ use crate::model::diagnostic::{
 };
 use crate::model::resources::Resources;
 use crate::model::schema::{FieldDefinition, FieldType, FieldTypeConfig, Schema, Severity};
-use crate::model::view_slots::{self, SlotSpec};
+use crate::model::view_slots::{self, SlotMismatch, SlotSpec};
 use crate::model::views::{Aggregate, MetricRow, View, ViewKind, Views};
 use crate::parser::views::{ViewsLoadError, ViewsValidationError};
 use crate::query::parse::{parse_sort, parse_where};
@@ -146,6 +146,7 @@ pub fn evaluate(
             &mut out,
         );
         check_sort(view, &ctx, &mut out);
+        check_quick_filter(view, &ctx, &mut out);
     }
     out
 }
@@ -440,9 +441,36 @@ fn check_sort(view: &View, ctx: &ViewCheckContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
+// ── Quick filter (cross-cutting) ─────────────────────────────────────
+
+/// Check the view's `quick_filter:` field against
+/// [`view_slots::QUICK_FILTER`], with the findings an ordinary slot
+/// would get — but as warnings. The slot decorates the view page; a
+/// view whose quick filter names a field that was renamed away still
+/// renders exactly as before, so it must not be withheld. Extraction
+/// (`view_data::quick_filter`) leaves the quick filter out instead.
+fn check_quick_filter(view: &View, ctx: &ViewCheckContext, out: &mut Vec<Diagnostic>) {
+    let Some(field_name) = view.quick_filter.as_deref() else {
+        return;
+    };
+    let mut findings = Vec::new();
+    check_slot(
+        ctx,
+        SlotLocus::view(view.id.as_str()),
+        view_slots::QUICK_FILTER,
+        field_name,
+        &mut findings,
+    );
+    out.extend(findings.into_iter().map(|finding| Diagnostic {
+        severity: Severity::Warning,
+        ..finding
+    }));
+}
+
 // ── Slot helper ──────────────────────────────────────────────────────
 
-/// Check one slot's field reference against its [`SlotSpec`]. Emits:
+/// Check one slot's field reference against its [`SlotSpec`]. What
+/// fits is [`SlotSpec::fit`]'s rule; this words the mismatch. Emits:
 /// - [`ConfigDiagnosticKind::ViewVirtualIdNotAllowed`] for the virtual
 ///   `"id"` — every `check_slot` caller is a structural slot, and the
 ///   id is unique per item, so grouping or plotting by it is
@@ -466,37 +494,23 @@ fn check_slot(
     field_name: &str,
     out: &mut Vec<Diagnostic>,
 ) {
-    if field_name == "id" {
-        out.push(ctx.error(ConfigDiagnosticKind::ViewVirtualIdNotAllowed {
+    let kind = match slot.fit(field_name, ctx.schema) {
+        Ok(()) => return,
+        Err(SlotMismatch::VirtualId) => ConfigDiagnosticKind::ViewVirtualIdNotAllowed {
             location: locus.at(slot.name),
-        }));
-        return;
-    }
-
-    let Some(def) = ctx.schema.fields.get(field_name) else {
-        if slot.inverse_names && ctx.schema.inverse_table.contains_key(field_name) {
-            return;
-        }
-        out.push(ctx.error(ConfigDiagnosticKind::ViewUnknownField {
+        },
+        Err(SlotMismatch::UnknownField) => ConfigDiagnosticKind::ViewUnknownField {
             location: locus.at(slot.name),
             field_name: field_name.to_owned(),
-        }));
-        return;
-    };
-
-    if slot.accepts.is_empty() {
-        return;
-    }
-
-    let actual = def.field_type();
-    if !slot.accepts.contains(&actual) {
-        out.push(ctx.error(ConfigDiagnosticKind::ViewFieldTypeMismatch {
+        },
+        Err(SlotMismatch::WrongType { actual }) => ConfigDiagnosticKind::ViewFieldTypeMismatch {
             location: locus.at(slot.name),
             field_name: field_name.to_owned(),
             actual_type: actual,
             expected: view_slots::describe(slot.accepts),
-        }));
-    }
+        },
+    };
+    out.push(ctx.error(kind));
 }
 
 // ── Link-slot helper ─────────────────────────────────────────────────

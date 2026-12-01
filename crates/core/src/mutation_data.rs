@@ -248,18 +248,8 @@ impl ViewDefinition {
     }
 }
 
-/// A request to replace a view's `where:` filter. Each [`Clause`] is either
-/// a guided condition or a raw passthrough string; `core` serializes them
-/// to clause strings (so the UI never builds filter syntax) and stores them
-/// verbatim. A clause that fails to parse or references an unknown field is
-/// written and reported as a warning, not rejected.
-#[derive(Debug, Clone, Deserialize, ts_rs::TS)]
-pub struct SetViewFilter {
-    pub clauses: Vec<Clause>,
-}
-
-/// The result of a successful view mutation (create, update, filter
-/// change, delete) — the view's id (so the UI can navigate to / re-fetch
+/// The result of a successful view mutation (create, update,
+/// delete) — the view's id (so the UI can navigate to / re-fetch
 /// it; after a rename this is the *new* id) and whether the write
 /// introduced a diagnostic. Warnings themselves ride in the envelope's
 /// `diagnostics`; `info_messages` carries non-problem housekeeping notes

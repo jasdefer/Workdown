@@ -5,6 +5,44 @@ tagged version into the top of that version's GitHub release page, so
 entries are written for people using workdown, not for people reading
 its source — internal refactors are deliberately absent.
 
+## Unreleased
+
+### Added
+
+- One view can be looked at once per value of a field. A view names a
+  field in `quick_filter:` (in the web UI: "Quick filter" in the view
+  form), and the view page lists that field's values next to "All" and
+  "No value". One click narrows the view to a value, so a team keeps
+  one board for everybody instead of one view per person. The values
+  are the entries of the field's `resource:`, the `values` of a choice
+  field, yes and no for a boolean, and otherwise the values the view's
+  items hold (a parent, a tag). Up to six values are buttons, more
+  become a dropdown. The pick is part of the page's address
+  (`?pick=ben`), so a narrowed view can be linked, and the browser
+  remembers the last pick per view. `workdown render` writes the whole
+  view.
+- Views can be put into sections. A view names a `section:` (in the
+  web UI: "Section" in the view form), and the views of a section
+  share one entry in the header that opens a menu of them. A view
+  without a section stays an entry of its own.
+- The view form in the web UI sets every display role of a view:
+  title, subtitle, color and fields, for every view kind. Before, only
+  the columns of a tree or a table could be set there.
+
+### Changed
+
+- The view page in the web UI shows the view and little else: its
+  quick filter, the link to its form and the color legend. A view's
+  filter and what its items show are set in the view form, and "Delete
+  view" moved there too.
+
+### Removed
+
+- The filter bar and the display bar above a view in the web UI. With
+  them went the unsaved filter preview and its `?filter=` links, and
+  the display override that was kept per browser. A link that still
+  carries `?filter=` opens the view as it is saved.
+
 ## 0.2.15 - 2026-11-30
 
 ### Added

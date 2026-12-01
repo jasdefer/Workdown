@@ -2,9 +2,9 @@
 //!
 //! The read side of views is handled by [`crate::parser::views`] and
 //! [`crate::views_check`]; this module is the write side. It supports the
-//! mutations the view-authoring UI needs: adding a new view, replacing an
-//! existing view's `where:` filter, replacing a view's whole definition
-//! (optionally under a new id), and deleting a view. Reordering views
+//! mutations the view-authoring UI needs: adding a new view, replacing a
+//! view's whole definition, filter and sort included (optionally under
+//! a new id), and deleting a view. Reordering views
 //! stays a text-editor job.
 //!
 //! Like every other mutation in the tool, the repo stays the source of
@@ -290,33 +290,6 @@ pub(crate) fn metric_where_to_filters(
         );
     }
     Ok(())
-}
-
-/// Replace the `where:` filter of an existing view and persist it.
-///
-/// `core` serializes the structured [`Clause`]s to clause strings (raw
-/// clauses pass through), so the filter grammar stays owned here, not in
-/// the UI. The result is stored verbatim; its meaning is whatever
-/// [`crate::query::parse::parse_where`] makes of it — the same grammar the
-/// rest of the tool uses. A clause that fails to parse or references an
-/// unknown field is written and reported as a warning, not rejected.
-pub fn set_view_filter(
-    config: &Config,
-    project_root: &Path,
-    view_id: &str,
-    clauses: &[Clause],
-) -> Result<ViewWriteOutcome, ViewWriteError> {
-    let mut context = load_for_write(config, project_root)?;
-    let pre_diagnostics = context.pre_check();
-
-    let position = find_view_position(&context.views, view_id)?;
-    context.views.views[position].where_clauses = clauses_to_strings(clauses)?;
-
-    finalize(
-        context,
-        WarningCause::DiffAgainst(pre_diagnostics),
-        view_id.to_owned(),
-    )
 }
 
 /// Replace an existing view's whole definition — and, when `new_name` is

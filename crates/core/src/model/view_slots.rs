@@ -1,6 +1,6 @@
 //! Which field types each view kind's structural slots accept.
 //!
-//! One statement of the rule, three consumers:
+//! One statement of the rule, and everyone who needs it asks here:
 //!
 //! - [`crate::views_check`] validates `views.yaml` against it, and words its
 //!   mismatch diagnostics with [`describe`] so the prose and the list cannot
@@ -23,8 +23,22 @@
 //! which is where a rule that spans two slots belongs. So does the
 //! acyclicity requirement on link slots — a property of the field's config
 //! rather than of its type.
+//!
+//! Two groups of slots are stated here:
+//!
+//! - the slots of one view kind, reached through [`slots_of`];
+//! - slots every kind takes. There is one, [`QUICK_FILTER`]. It is a
+//!   constant of its own and deliberately not in [`slots_of`], whose
+//!   entries are per kind; `gen_types` emits it beside the per-kind
+//!   table (`QUICK_FILTER_SLOT` in `viewSlots.ts`). A second slot of
+//!   this group follows that pattern: a constant here, a check in
+//!   `views_check` beside `check_quick_filter`, one more emitted
+//!   constant.
+//!
+//! What fits a slot is [`SlotSpec::fit`], the single statement of that
+//! question for every consumer.
 
-use crate::model::schema::FieldType;
+use crate::model::schema::{FieldType, Schema};
 use crate::model::views::{Aggregate, ViewType};
 
 /// One structural slot of a view kind.
@@ -52,6 +66,37 @@ impl SlotSpec {
         }
     }
 
+    /// Whether the name `field_name` can stand in this slot, and if
+    /// not, why. The one statement of what fits a slot:
+    /// [`crate::views_check`] words its finding from the mismatch, and
+    /// anything that must decide the same question without a finding
+    /// (the quick filter leaving itself out) asks here too, so the two
+    /// cannot disagree.
+    ///
+    /// The virtual `id` fits no slot: it is unique per item, so
+    /// grouping, plotting or switching by it means nothing. A slot
+    /// whose `accepts` is empty takes any other field. A slot with
+    /// [`inverse_names`](Self::inverse_names) also takes a name from
+    /// the schema's inverse table; an inverse is only ever declared on
+    /// a link or links field, so it needs no type test of its own.
+    pub fn fit(&self, field_name: &str, schema: &Schema) -> Result<(), SlotMismatch> {
+        if field_name == "id" {
+            return Err(SlotMismatch::VirtualId);
+        }
+        let Some(definition) = schema.fields.get(field_name) else {
+            if self.inverse_names && schema.inverse_table.contains_key(field_name) {
+                return Ok(());
+            }
+            return Err(SlotMismatch::UnknownField);
+        };
+        let actual = definition.field_type();
+        if self.accepts.is_empty() || self.accepts.contains(&actual) {
+            Ok(())
+        } else {
+            Err(SlotMismatch::WrongType { actual })
+        }
+    }
+
     /// The same slot, also taking inverse relation names.
     const fn with_inverse_names(self) -> Self {
         Self {
@@ -59,6 +104,18 @@ impl SlotSpec {
             ..self
         }
     }
+}
+
+/// Why a name does not fit a slot. See [`SlotSpec::fit`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotMismatch {
+    /// The name is the virtual `id`.
+    VirtualId,
+    /// The schema has no such field (and, where the slot takes inverse
+    /// names, no such inverse).
+    UnknownField,
+    /// The field exists, with a type the slot does not accept.
+    WrongType { actual: FieldType },
 }
 
 // ── Shared type sets ─────────────────────────────────────────────────
@@ -94,6 +151,16 @@ const PLOTTABLE: &[FieldType] = &[
     FieldType::Duration,
 ];
 
+/// `GROUPABLE` plus `boolean`: what a quick filter can offer values of.
+const QUICK_FILTERABLE: &[FieldType] = &[
+    FieldType::Choice,
+    FieldType::Multichoice,
+    FieldType::String,
+    FieldType::List,
+    FieldType::Link,
+    FieldType::Links,
+    FieldType::Boolean,
+];
 const DATE: &[FieldType] = &[FieldType::Date];
 const DURATION: &[FieldType] = &[FieldType::Duration];
 const SINGLE_LINK: &[FieldType] = &[FieldType::Link];
@@ -182,6 +249,15 @@ pub const HEATMAP_Y: SlotSpec = SlotSpec::new("y", ANY);
 /// `count` rejects a `value:` outright.
 pub const AGGREGATE_VALUE: SlotSpec = SlotSpec::new("value", PLOTTABLE);
 
+/// The field a view's quick filter switches by — allowed on every kind,
+/// so it is not part of [`slots_of`].
+///
+/// Fields a reader can pick one value of: a set of named values, or a
+/// relation. Numbers, dates and durations have no such set (a view per
+/// distinct estimate is not a view anybody wants), and a color is
+/// derived presentation rather than something items are looked up by.
+pub const QUICK_FILTER: SlotSpec = SlotSpec::new("quick_filter", QUICK_FILTERABLE);
+
 /// Every structural slot of `kind`, in `views.yaml` reading order.
 ///
 /// The exhaustive match is the point: a fourteenth view kind cannot be
@@ -261,6 +337,47 @@ pub fn describe(types: &[FieldType]) -> String {
 mod tests {
     use super::*;
     use strum::VariantArray;
+
+    #[test]
+    fn fit_names_each_way_a_field_can_miss_a_slot() {
+        use crate::model::schema::{FieldDefinition, FieldTypeConfig};
+        use indexmap::IndexMap;
+
+        let mut fields = IndexMap::new();
+        // A schema may declare `id` to describe it; it still fits nothing.
+        fields.insert(
+            "id".to_owned(),
+            FieldDefinition::new(FieldTypeConfig::String { pattern: None }),
+        );
+        fields.insert(
+            "title".to_owned(),
+            FieldDefinition::new(FieldTypeConfig::String { pattern: None }),
+        );
+        fields.insert(
+            "due".to_owned(),
+            FieldDefinition::new(FieldTypeConfig::Date),
+        );
+        let schema = Schema::new(fields, vec![]);
+
+        assert_eq!(QUICK_FILTER.fit("title", &schema), Ok(()));
+        assert_eq!(
+            QUICK_FILTER.fit("id", &schema),
+            Err(SlotMismatch::VirtualId)
+        );
+        assert_eq!(
+            QUICK_FILTER.fit("ghost", &schema),
+            Err(SlotMismatch::UnknownField)
+        );
+        assert_eq!(
+            QUICK_FILTER.fit("due", &schema),
+            Err(SlotMismatch::WrongType {
+                actual: FieldType::Date
+            })
+        );
+        // An empty `accepts` takes any field but the virtual id.
+        assert_eq!(HEATMAP_Y.fit("due", &schema), Ok(()));
+        assert_eq!(HEATMAP_Y.fit("id", &schema), Err(SlotMismatch::VirtualId));
+    }
 
     #[test]
     fn describe_words_lists_of_every_length() {
