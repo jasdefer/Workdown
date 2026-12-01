@@ -133,7 +133,7 @@ async fn get_view(
 
     // Tier 3: extract and return the view data with its color legend.
     let page = view_data::extract_page(
-        checked,
+        &checked,
         &query.pick(),
         &project.store,
         &project.schema,

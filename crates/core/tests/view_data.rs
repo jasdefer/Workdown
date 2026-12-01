@@ -183,7 +183,7 @@ fn extract_exercises_every_variant() {
         // The fixture is a known-good views.yaml, so an empty
         // diagnostic list clears every view in it.
         let checked = CheckedView::new(view, &[]).expect("fixture views are valid");
-        let data = extract(checked, &store, &schema, &calendar);
+        let data = extract(&checked, &store, &schema, &calendar);
         match (view.id.as_str(), &data) {
             ("status-board", ViewData::Board(board)) => {
                 assert_eq!(board.field, "status");

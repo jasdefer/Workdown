@@ -15,13 +15,14 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::model::schema::Schema;
-use crate::model::views::{Aggregate, View, ViewKind};
+use crate::model::views::{Aggregate, ViewKind};
 use crate::model::WorkItem;
 use crate::store::Store;
 
 use super::aggregate::aggregate_bucket;
 use super::common::{build_card, group_keys, ChartValue, UnplacedCard, UnplacedReason, ViewOrder};
 use super::filter::filtered_items;
+use super::CheckedView;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct BarChartData {
@@ -38,7 +39,7 @@ pub struct BarChartBar {
     pub value: ChartValue,
 }
 
-pub fn extract_bar_chart(view: &View, store: &Store, schema: &Schema) -> BarChartData {
+pub fn extract_bar_chart(view: &CheckedView<'_>, store: &Store, schema: &Schema) -> BarChartData {
     let ViewKind::BarChart {
         group_by,
         value,
@@ -109,6 +110,7 @@ pub fn extract_bar_chart(view: &View, store: &Store, schema: &Schema) -> BarChar
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view_data::test_support::checked;
     use chrono::NaiveDate;
 
     use crate::model::schema::{FieldTypeConfig, Schema};
@@ -174,7 +176,7 @@ mod tests {
         );
         let view = bar_chart_view("status", None, Aggregate::Count);
 
-        let data = extract_bar_chart(&view, &store, &schema);
+        let data = extract_bar_chart(&checked(&view), &store, &schema);
 
         assert_eq!(data.bars.len(), 2);
         let done = data.bars.iter().find(|b| b.group == "done").unwrap();
@@ -209,7 +211,7 @@ mod tests {
         );
         let view = bar_chart_view("status", Some("points"), Aggregate::Sum);
 
-        let data = extract_bar_chart(&view, &store, &schema);
+        let data = extract_bar_chart(&checked(&view), &store, &schema);
 
         let open = data.bars.iter().find(|b| b.group == "open").unwrap();
         assert!(matches!(open.value, ChartValue::Number(n) if (n - 8.0).abs() < 1e-9));
@@ -241,7 +243,7 @@ mod tests {
         );
         let view = bar_chart_view("status", Some("deadline"), Aggregate::Avg);
 
-        let data = extract_bar_chart(&view, &store, &schema);
+        let data = extract_bar_chart(&checked(&view), &store, &schema);
 
         let open = data.bars.iter().find(|b| b.group == "open").unwrap();
         assert_eq!(open.value, ChartValue::Date(ymd(2026, 1, 3)));
@@ -263,7 +265,7 @@ mod tests {
         );
         let view = bar_chart_view("tags", None, Aggregate::Count);
 
-        let data = extract_bar_chart(&view, &store, &schema);
+        let data = extract_bar_chart(&checked(&view), &store, &schema);
 
         assert_eq!(data.bars.len(), 2);
         for bar in &data.bars {
@@ -277,7 +279,7 @@ mod tests {
         let store = make_store(&schema, vec![make_item("a", vec![], "")]);
         let view = bar_chart_view("status", None, Aggregate::Count);
 
-        let data = extract_bar_chart(&view, &store, &schema);
+        let data = extract_bar_chart(&checked(&view), &store, &schema);
 
         assert!(data.bars.is_empty());
         assert_eq!(data.unplaced.len(), 1);
@@ -306,7 +308,7 @@ mod tests {
         );
         let view = bar_chart_view("status", Some("points"), Aggregate::Sum);
 
-        let data = extract_bar_chart(&view, &store, &schema);
+        let data = extract_bar_chart(&checked(&view), &store, &schema);
 
         let open = data.bars.iter().find(|b| b.group == "open").unwrap();
         assert!(matches!(open.value, ChartValue::Number(n) if (n - 3.0).abs() < 1e-9));
@@ -327,7 +329,7 @@ mod tests {
         );
         let view = bar_chart_view("status", Some("points"), Aggregate::Avg);
 
-        let data = extract_bar_chart(&view, &store, &schema);
+        let data = extract_bar_chart(&checked(&view), &store, &schema);
 
         // Both items unplaced (missing points), group never has enough to aggregate.
         assert!(data.bars.is_empty());
@@ -346,7 +348,7 @@ mod tests {
         );
         let view = bar_chart_view("status", None, Aggregate::Count);
 
-        let data = extract_bar_chart(&view, &store, &schema);
+        let data = extract_bar_chart(&checked(&view), &store, &schema);
 
         let groups: Vec<&str> = data.bars.iter().map(|b| b.group.as_str()).collect();
         assert_eq!(groups, vec!["done", "open"]);

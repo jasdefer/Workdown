@@ -20,13 +20,14 @@
 use serde::Serialize;
 
 use crate::model::schema::Schema;
-use crate::model::views::{Aggregate, MetricRow, View, ViewKind};
+use crate::model::views::{Aggregate, MetricRow, ViewKind};
 use crate::model::FieldValue;
 use crate::store::Store;
 
 use super::aggregate::compute_aggregate;
 use super::common::{build_card, ChartValue, UnplacedCard, UnplacedReason, ViewOrder};
-use super::filter::filtered_items_with_extras;
+use super::filter::filtered_items_of_row;
+use super::CheckedView;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct MetricData {
@@ -42,21 +43,28 @@ pub struct MetricRowData {
     pub unplaced: Vec<UnplacedCard>,
 }
 
-pub fn extract_metric(view: &View, store: &Store, schema: &Schema) -> MetricData {
+pub fn extract_metric(view: &CheckedView<'_>, store: &Store, schema: &Schema) -> MetricData {
     let ViewKind::Metric { metrics } = &view.kind else {
         panic!("extract_metric called with non-metric view kind");
     };
 
     let rows = metrics
         .iter()
-        .map(|row| extract_row(view, row, store, schema))
+        .enumerate()
+        .map(|(row_index, row)| extract_row(view, row_index, row, store, schema))
         .collect();
 
     MetricData { rows }
 }
 
-fn extract_row(view: &View, row: &MetricRow, store: &Store, schema: &Schema) -> MetricRowData {
-    let items = filtered_items_with_extras(view, &row.where_clauses, store, schema);
+fn extract_row(
+    view: &CheckedView<'_>,
+    row_index: usize,
+    row: &MetricRow,
+    store: &Store,
+    schema: &Schema,
+) -> MetricRowData {
+    let items = filtered_items_of_row(view, row_index, store, schema);
     let mut unplaced: Vec<UnplacedCard> = Vec::new();
 
     let value = match row.aggregate {
@@ -121,6 +129,7 @@ fn capitalize(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view_data::test_support::checked;
     use chrono::NaiveDate;
 
     use crate::model::schema::{FieldTypeConfig, Schema};
@@ -176,7 +185,7 @@ mod tests {
         let store = make_store(&schema, vec![]);
         let view = metric_view(vec![]);
 
-        let data = extract_metric(&view, &store, &schema);
+        let data = extract_metric(&checked(&view), &store, &schema);
 
         assert!(data.rows.is_empty());
     }
@@ -194,7 +203,7 @@ mod tests {
         );
         let view = metric_view(vec![row(None, Aggregate::Count, None, vec![])]);
 
-        let data = extract_metric(&view, &store, &schema);
+        let data = extract_metric(&checked(&view), &store, &schema);
 
         assert_eq!(data.rows.len(), 1);
         assert!(matches!(
@@ -216,7 +225,7 @@ mod tests {
         );
         let view = metric_view(vec![row(None, Aggregate::Sum, Some("points"), vec![])]);
 
-        let data = extract_metric(&view, &store, &schema);
+        let data = extract_metric(&checked(&view), &store, &schema);
 
         assert!(matches!(
             data.rows[0].value,
@@ -244,7 +253,7 @@ mod tests {
         );
         let view = metric_view(vec![row(None, Aggregate::Avg, Some("deadline"), vec![])]);
 
-        let data = extract_metric(&view, &store, &schema);
+        let data = extract_metric(&checked(&view), &store, &schema);
 
         assert_eq!(data.rows[0].value, Some(ChartValue::Date(ymd(2026, 1, 6))));
     }
@@ -258,7 +267,7 @@ mod tests {
         );
         let view = metric_view(vec![row(None, Aggregate::Avg, Some("points"), vec![])]);
 
-        let data = extract_metric(&view, &store, &schema);
+        let data = extract_metric(&checked(&view), &store, &schema);
 
         assert_eq!(data.rows[0].value, None);
         assert_eq!(data.rows[0].unplaced.len(), 2);
@@ -276,7 +285,7 @@ mod tests {
         );
         let view = metric_view(vec![row(None, Aggregate::Sum, Some("points"), vec![])]);
 
-        let data = extract_metric(&view, &store, &schema);
+        let data = extract_metric(&checked(&view), &store, &schema);
 
         assert!(matches!(
             data.rows[0].value,
@@ -297,7 +306,7 @@ mod tests {
             vec![],
         )]);
 
-        let data = extract_metric(&view, &store, &schema);
+        let data = extract_metric(&checked(&view), &store, &schema);
 
         assert_eq!(data.rows[0].label, "Total Story Points");
     }
@@ -308,7 +317,7 @@ mod tests {
         let store = make_store(&schema, vec![]);
         let view = metric_view(vec![row(None, Aggregate::Count, None, vec![])]);
 
-        let data = extract_metric(&view, &store, &schema);
+        let data = extract_metric(&checked(&view), &store, &schema);
 
         assert_eq!(data.rows[0].label, "Count");
     }
@@ -319,7 +328,7 @@ mod tests {
         let store = make_store(&schema, vec![]);
         let view = metric_view(vec![row(None, Aggregate::Sum, Some("points"), vec![])]);
 
-        let data = extract_metric(&view, &store, &schema);
+        let data = extract_metric(&checked(&view), &store, &schema);
 
         assert_eq!(data.rows[0].label, "Sum of points");
     }
@@ -339,7 +348,7 @@ mod tests {
             row(Some("Sum"), Aggregate::Sum, Some("points"), vec![]),
         ]);
 
-        let data = extract_metric(&view, &store, &schema);
+        let data = extract_metric(&checked(&view), &store, &schema);
 
         assert_eq!(data.rows.len(), 2);
         assert_eq!(data.rows[0].label, "Total");
@@ -395,7 +404,7 @@ mod tests {
             ),
         ]);
 
-        let data = extract_metric(&view, &store, &schema);
+        let data = extract_metric(&checked(&view), &store, &schema);
 
         assert!(matches!(data.rows[0].value, Some(ChartValue::Number(n)) if n == 2.0));
         assert!(matches!(data.rows[1].value, Some(ChartValue::Number(n)) if n == 1.0));
@@ -422,7 +431,7 @@ mod tests {
         );
         let view = metric_view(vec![row(None, Aggregate::Sum, Some("estimate"), vec![])]);
 
-        let data = extract_metric(&view, &store, &schema);
+        let data = extract_metric(&checked(&view), &store, &schema);
 
         assert_eq!(data.rows[0].value, Some(ChartValue::Duration(10800)));
     }

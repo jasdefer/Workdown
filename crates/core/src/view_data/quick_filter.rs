@@ -8,9 +8,11 @@
 //!
 //! This module answers the two questions the page has: which values
 //! there are to pick ([`QuickFilter::options`]), and what a pick means
-//! for the view — one more `where:` clause, in the grammar the rest of
-//! the view's filter uses, so a pick filters exactly like a clause a
-//! person would have written.
+//! for the view — one more condition beside its `where:` clauses,
+//! evaluated by the same engine, so a pick filters exactly like
+//! `field=value` (or `!field?`) written by a person. The condition is
+//! built as a condition, never as clause text, so any value an item
+//! holds can be picked, whatever characters it contains.
 //!
 //! Where the values come from, first match wins:
 //!
@@ -39,13 +41,11 @@ use serde::{Deserialize, Serialize};
 
 use super::common::group_keys;
 use super::filter::filtered_items;
+use super::CheckedView;
 use crate::model::resources::Resources;
 use crate::model::schema::{FieldDefinition, FieldTypeConfig, Schema};
 use crate::model::view_slots;
-use crate::model::views::View;
-use crate::query::clause::{clauses_to_strings, Clause, Condition};
-use crate::query::parse::parse_where;
-use crate::query::types::Operator;
+use crate::query::types::{Comparison, FieldReference, Operand, Operator, Predicate};
 use crate::store::Store;
 
 /// What the reader picked in a view's quick filter.
@@ -89,17 +89,16 @@ pub struct QuickFilter {
 /// A view's quick filter resolved against one request.
 pub(super) struct Resolved {
     pub quick_filter: QuickFilter,
-    /// The `where:` clause the pick adds; `None` for "All".
-    pub clause: Option<String>,
+    /// The condition the pick adds to the view's own; `None` for "All".
+    pub narrowing: Option<Predicate>,
 }
 
 /// Resolve `view`'s quick filter for the pick a request carries.
 ///
 /// `None` when the view has no quick filter, or names a field the slot
-/// does not take (see the module docs). The view's `where:` clauses
-/// must parse — the caller holds a `CheckedView`.
+/// does not take (see the module docs).
 pub(super) fn resolve(
-    view: &View,
+    view: &CheckedView<'_>,
     requested: &QuickFilterPick,
     store: &Store,
     schema: &Schema,
@@ -115,17 +114,15 @@ pub(super) fn resolve(
     }
 
     let options = options_for(view, field, definition, store, schema, resources);
-    let (picked, clause) = match requested {
-        QuickFilterPick::All => (QuickFilterPick::All, None),
-        QuickFilterPick::NoValue => narrowed(QuickFilterPick::NoValue, field),
-        QuickFilterPick::Value { value } => {
-            if options.iter().any(|option| &option.value == value) {
-                narrowed(requested.clone(), field)
-            } else {
-                (QuickFilterPick::All, None)
-            }
+    let picked = match requested {
+        QuickFilterPick::Value { value }
+            if !options.iter().any(|option| &option.value == value) =>
+        {
+            QuickFilterPick::All
         }
+        on_offer => on_offer.clone(),
     };
+    let narrowing = condition_of(&picked, field);
 
     Some(Resolved {
         quick_filter: QuickFilter {
@@ -133,42 +130,34 @@ pub(super) fn resolve(
             options,
             picked,
         },
-        clause,
+        narrowing,
     })
 }
 
-/// `pick` with the clause that applies it — or "All" when the value
-/// cannot be written as a clause the `where:` grammar reads back (the
-/// grammar has no escaping), so an unfilterable value never takes the
-/// view down with it.
-fn narrowed(pick: QuickFilterPick, field: &str) -> (QuickFilterPick, Option<String>) {
-    let condition = match &pick {
-        QuickFilterPick::All => return (pick, None),
-        QuickFilterPick::NoValue => Condition {
-            field: field.to_owned(),
-            operator: Operator::IsNotSet,
-            value: None,
-            values: Vec::new(),
-        },
-        QuickFilterPick::Value { value } => Condition {
-            field: field.to_owned(),
+/// The condition a pick puts on the view's items; `None` for "All".
+/// The same two shapes the `where:` grammar reads `field=value` and
+/// `!field?` as.
+fn condition_of(pick: &QuickFilterPick, field: &str) -> Option<Predicate> {
+    let field = FieldReference::Local(field.to_owned());
+    match pick {
+        QuickFilterPick::All => None,
+        QuickFilterPick::NoValue => Some(Predicate::Not(Box::new(Predicate::Comparison(
+            Comparison {
+                field,
+                operator: Operator::IsSet,
+                operand: Operand::Value(String::new()),
+            },
+        )))),
+        QuickFilterPick::Value { value } => Some(Predicate::Comparison(Comparison {
+            field,
             operator: Operator::Equal,
-            value: Some(value.clone()),
-            values: Vec::new(),
-        },
-    };
-    let clause = clauses_to_strings(&[Clause::Comparison(condition)])
-        .ok()
-        .and_then(|clauses| clauses.into_iter().next())
-        .filter(|clause| parse_where(clause).is_ok());
-    match clause {
-        Some(clause) => (pick, Some(clause)),
-        None => (QuickFilterPick::All, None),
+            operand: Operand::Value(value.clone()),
+        })),
     }
 }
 
 fn options_for(
-    view: &View,
+    view: &CheckedView<'_>,
     field: &str,
     definition: &FieldDefinition,
     store: &Store,
@@ -229,9 +218,9 @@ mod tests {
     use indexmap::IndexMap;
 
     use crate::model::resources::ResourceEntry;
-    use crate::model::views::{DisplayConfig, ViewKind};
+    use crate::model::views::{DisplayConfig, View, ViewKind};
     use crate::model::{FieldValue, WorkItemId};
-    use crate::view_data::test_support::{make_item, make_schema, make_store};
+    use crate::view_data::test_support::{checked, make_item, make_schema, make_store};
 
     fn schema() -> Schema {
         let mut schema = make_schema(vec![
@@ -351,7 +340,7 @@ mod tests {
         let schema = schema();
         let store = store(&schema);
         resolve(
-            &view(quick_filter, where_clauses),
+            &checked(&view(quick_filter, where_clauses)),
             pick,
             &store,
             &schema,
@@ -372,11 +361,23 @@ mod tests {
     fn narrowed_ids(quick_filter: &str, pick: &QuickFilterPick) -> Vec<String> {
         let schema = schema();
         let store = store(&schema);
-        let mut view = view(Some(quick_filter), vec![]);
+        let view = view(Some(quick_filter), vec![]);
+        ids_after_pick(&checked(&view), pick, &store, &schema)
+    }
+
+    fn ids_after_pick(
+        view: &CheckedView<'_>,
+        pick: &QuickFilterPick,
+        store: &Store,
+        schema: &Schema,
+    ) -> Vec<String> {
         let resolved =
-            resolve(&view, pick, &store, &schema, &people()).expect("quick filter resolves");
-        view.where_clauses.extend(resolved.clause);
-        filtered_items(&view, &store, &schema)
+            resolve(view, pick, store, schema, &people()).expect("quick filter resolves");
+        let narrowed = match resolved.narrowing {
+            Some(condition) => view.narrowed_by(condition),
+            None => view.clone(),
+        };
+        filtered_items(&narrowed, store, schema)
             .into_iter()
             .map(|item| item.id.as_str().to_owned())
             .collect()
@@ -409,7 +410,7 @@ mod tests {
                 },
             ]
         );
-        assert_eq!(resolved.clause, None);
+        assert!(resolved.narrowing.is_none());
     }
 
     #[test]
@@ -446,7 +447,7 @@ mod tests {
         let schema = schema();
         let store = store(&schema);
         let resolved = resolve(
-            &view(Some("assignee"), vec![]),
+            &checked(&view(Some("assignee"), vec![])),
             &QuickFilterPick::All,
             &store,
             &schema,
@@ -489,7 +490,41 @@ mod tests {
     fn a_value_that_is_not_on_offer_resolves_to_all() {
         let resolved = resolve_for(Some("assignee"), vec![], &value("carla")).unwrap();
         assert_eq!(resolved.quick_filter.picked, QuickFilterPick::All);
-        assert_eq!(resolved.clause, None);
+        assert!(resolved.narrowing.is_none());
+    }
+
+    /// A pick is a condition, not clause text: values the `where:`
+    /// grammar would read as something else (`tags=why?` is a presence
+    /// check on a field named `tags=why`) are picked like any other.
+    #[test]
+    fn a_value_the_clause_grammar_cannot_spell_is_picked_like_any_other() {
+        let schema = schema();
+        let store = make_store(
+            &schema,
+            vec![
+                make_item(
+                    "question",
+                    vec![("tags", FieldValue::List(vec!["why?".into()]))],
+                    "",
+                ),
+                make_item(
+                    "comparison",
+                    vec![("tags", FieldValue::List(vec!["a!=b".into()]))],
+                    "",
+                ),
+            ],
+        );
+        let view = view(Some("tags"), vec![]);
+        let view = checked(&view);
+
+        assert_eq!(
+            ids_after_pick(&view, &value("why?"), &store, &schema),
+            ["question"]
+        );
+        assert_eq!(
+            ids_after_pick(&view, &value("a!=b"), &store, &schema),
+            ["comparison"]
+        );
     }
 
     #[test]

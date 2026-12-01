@@ -28,6 +28,7 @@ use super::common::{
     ItemRef,
 };
 use super::filter::filtered_items;
+use super::CheckedView;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct TableData {
@@ -49,7 +50,7 @@ pub struct TableRow {
     pub cells: Vec<Option<FieldValue>>,
 }
 
-pub fn extract_table(view: &View, store: &Store, schema: &Schema) -> TableData {
+pub fn extract_table(view: &CheckedView<'_>, store: &Store, schema: &Schema) -> TableData {
     let ViewKind::Table = &view.kind else {
         panic!("extract_table called with non-table view kind");
     };
@@ -136,6 +137,7 @@ mod tests {
     use super::*;
     use crate::model::schema::{FieldType, FieldTypeConfig};
     use crate::model::views::{DisplayConfig, View, ViewKind};
+    use crate::view_data::test_support::checked;
     use crate::view_data::test_support::{make_item, make_schema, make_store};
 
     fn table_view(columns: Vec<&str>, where_clauses: Vec<&str>) -> View {
@@ -223,7 +225,7 @@ mod tests {
         );
         let view = table_view(vec![], vec![]);
 
-        let data = extract_table(&view, &store, &schema);
+        let data = extract_table(&checked(&view), &store, &schema);
 
         assert!(data.columns.is_empty());
         assert!(data.rows[0].cells.is_empty());
@@ -242,7 +244,7 @@ mod tests {
         );
         let view = table_view(vec!["id", "status"], vec![]);
 
-        let data = extract_table(&view, &store, &schema);
+        let data = extract_table(&checked(&view), &store, &schema);
 
         let ids: Vec<&str> = data.rows.iter().map(|row| row.id.as_str()).collect();
         assert_eq!(ids, vec!["a", "b", "c"]);
@@ -261,7 +263,7 @@ mod tests {
         );
         let view = table_view(vec!["id"], vec![]);
 
-        let data = extract_table(&view, &store, &schema);
+        let data = extract_table(&checked(&view), &store, &schema);
 
         assert_eq!(column_names(&data), vec!["id"]);
         assert_eq!(data.columns[0].field_type, FieldType::String);
@@ -284,7 +286,7 @@ mod tests {
         );
         let view = table_view(vec!["id", "points", "status"], vec![]);
 
-        let data = extract_table(&view, &store, &schema);
+        let data = extract_table(&checked(&view), &store, &schema);
 
         let cells = &data.rows[0].cells;
         assert_eq!(cells[0], Some(FieldValue::String("task-a".into())));
@@ -305,7 +307,7 @@ mod tests {
         );
         let view = table_view(vec!["id"], vec!["status=open"]);
 
-        let data = extract_table(&view, &store, &schema);
+        let data = extract_table(&checked(&view), &store, &schema);
 
         let ids: Vec<&str> = data.rows.iter().map(|row| row.id.as_str()).collect();
         assert_eq!(ids, vec!["a", "c"]);
@@ -317,7 +319,7 @@ mod tests {
         let store = make_store(&schema, vec![]);
         let view = table_view(vec!["id", "status"], vec![]);
 
-        let data = extract_table(&view, &store, &schema);
+        let data = extract_table(&checked(&view), &store, &schema);
 
         assert_eq!(column_names(&data), vec!["id", "status"]);
         assert!(data.rows.is_empty());
@@ -330,7 +332,7 @@ mod tests {
         let store = make_store(&schema, vec![]);
         let view = table_view(vec!["id", "title", "status", "points"], vec![]);
 
-        let data = extract_table(&view, &store, &schema);
+        let data = extract_table(&checked(&view), &store, &schema);
 
         let types: Vec<FieldType> = data
             .columns
@@ -365,7 +367,7 @@ mod tests {
         );
         let view = table_view(vec!["points", "status", "title"], vec![]);
 
-        let data = extract_table(&view, &store, &schema);
+        let data = extract_table(&checked(&view), &store, &schema);
 
         assert_eq!(column_names(&data), vec!["points", "status", "title"]);
         assert_eq!(
@@ -401,7 +403,7 @@ mod tests {
         );
         let view = table_view_with_title(vec!["id", "parent"], vec![], Some("title"));
 
-        let data = extract_table(&view, &store, &schema);
+        let data = extract_table(&checked(&view), &store, &schema);
 
         let epic_id = WorkItemId::from("epic-1".to_owned());
         assert_eq!(
@@ -428,7 +430,7 @@ mod tests {
         );
         let view = table_view_with_title(vec!["id", "parent"], vec![], Some("title"));
 
-        let data = extract_table(&view, &store, &schema);
+        let data = extract_table(&checked(&view), &store, &schema);
 
         assert!(data.items.is_empty());
     }
@@ -465,7 +467,7 @@ mod tests {
         );
         let view = table_view_with_title(vec!["id", "depends_on"], vec![], Some("title"));
 
-        let data = extract_table(&view, &store, &schema);
+        let data = extract_table(&checked(&view), &store, &schema);
 
         let task_a = WorkItemId::from("task-a".to_owned());
         let task_b = WorkItemId::from("task-b".to_owned());
@@ -505,7 +507,7 @@ mod tests {
         );
         let view = table_view(vec!["id", "parent"], vec![]);
 
-        let data = extract_table(&view, &store, &schema);
+        let data = extract_table(&checked(&view), &store, &schema);
 
         let epic_id = WorkItemId::from("epic-1".to_owned());
         assert_eq!(data.items.get(&epic_id), Some(&ItemRef { title: None }));

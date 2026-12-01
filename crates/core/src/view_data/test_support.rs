@@ -8,8 +8,10 @@ use std::path::PathBuf;
 use indexmap::IndexMap;
 
 use crate::model::schema::{FieldDefinition, FieldTypeConfig, Schema};
+use crate::model::views::View;
 use crate::model::{FieldValue, WorkItem, WorkItemId};
 use crate::store::Store;
+use crate::view_data::CheckedView;
 
 /// Build a work item, including the `id` projection that `coerce_fields`
 /// adds to every loaded item — so extractors are exercised against items
@@ -62,4 +64,11 @@ pub(crate) fn make_store_with_files(
     }
     let store = Store::load(temp_dir.path(), schema).expect("store load");
     (temp_dir, store)
+}
+
+/// Clear a test's view for extraction, the way a view with no finding
+/// pinned to it is cleared. Panics when its `where:` or `sort:` text
+/// does not parse — a broken fixture, not a case under test.
+pub(crate) fn checked(view: &View) -> CheckedView<'_> {
+    CheckedView::new(view, &[]).expect("the test view's where and sort parse")
 }

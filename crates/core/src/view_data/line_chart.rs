@@ -26,7 +26,7 @@ use serde::Serialize;
 
 use crate::model::field_value::format_field_value;
 use crate::model::schema::Schema;
-use crate::model::views::{View, ViewKind};
+use crate::model::views::ViewKind;
 use crate::model::WorkItemId;
 use crate::store::Store;
 
@@ -35,6 +35,7 @@ use super::common::{
     UnplacedReason, ViewOrder,
 };
 use super::filter::filtered_items;
+use super::CheckedView;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct LineChartData {
@@ -74,7 +75,7 @@ pub struct LinePoint {
     pub y: SizeValue,
 }
 
-pub fn extract_line_chart(view: &View, store: &Store, schema: &Schema) -> LineChartData {
+pub fn extract_line_chart(view: &CheckedView<'_>, store: &Store, schema: &Schema) -> LineChartData {
     let ViewKind::LineChart { x, y, group } = &view.kind else {
         panic!("extract_line_chart called with non-line-chart view kind");
     };
@@ -186,6 +187,7 @@ fn compare_axis(left: &ChartValue, right: &ChartValue) -> Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view_data::test_support::checked;
     use chrono::NaiveDate;
 
     use crate::model::schema::{FieldTypeConfig, Schema};
@@ -288,7 +290,7 @@ mod tests {
         );
         let view = line_chart_view("progress", "score");
 
-        let data = extract_line_chart(&view, &store, &schema);
+        let data = extract_line_chart(&checked(&view), &store, &schema);
 
         let xs: Vec<f64> = all_points(&data)
             .into_iter()
@@ -326,7 +328,7 @@ mod tests {
         );
         let view = line_chart_view("day", "score");
 
-        let data = extract_line_chart(&view, &store, &schema);
+        let data = extract_line_chart(&checked(&view), &store, &schema);
 
         let dates: Vec<NaiveDate> = all_points(&data)
             .into_iter()
@@ -372,7 +374,7 @@ mod tests {
         );
         let view = line_chart_view("progress", "score");
 
-        let data = extract_line_chart(&view, &store, &schema);
+        let data = extract_line_chart(&checked(&view), &store, &schema);
 
         let ids: Vec<&str> = all_points(&data)
             .into_iter()
@@ -390,7 +392,7 @@ mod tests {
         );
         let view = line_chart_view("progress", "score");
 
-        let data = extract_line_chart(&view, &store, &schema);
+        let data = extract_line_chart(&checked(&view), &store, &schema);
 
         assert!(data.series.is_empty());
         assert_eq!(data.unplaced.len(), 1);
@@ -413,7 +415,7 @@ mod tests {
         );
         let view = line_chart_view("progress", "score");
 
-        let data = extract_line_chart(&view, &store, &schema);
+        let data = extract_line_chart(&checked(&view), &store, &schema);
 
         assert!(data.series.is_empty());
         match &data.unplaced[0].reason {
@@ -472,7 +474,7 @@ mod tests {
         );
         let view = line_chart_view("progress", "score");
 
-        let data = extract_line_chart(&view, &store, &schema);
+        let data = extract_line_chart(&checked(&view), &store, &schema);
 
         // No group slot: the team values are ignored and everything lands
         // in the single no-group series. Renderers read `group_field` to
@@ -495,7 +497,7 @@ mod tests {
         );
         let view = line_chart_view_with_group("progress", "score", Some("team"));
 
-        let data = extract_line_chart(&view, &store, &schema);
+        let data = extract_line_chart(&checked(&view), &store, &schema);
 
         assert_eq!(data.group_field.as_deref(), Some("team"));
         assert_eq!(series_groups(&data), vec![Some("eng"), Some("ops")]);
@@ -521,7 +523,7 @@ mod tests {
         );
         let view = line_chart_view_with_group("progress", "score", Some("team"));
 
-        let data = extract_line_chart(&view, &store, &schema);
+        let data = extract_line_chart(&checked(&view), &store, &schema);
 
         // Synthetic series sorts last regardless of where its label would
         // fall alphabetically — the convention board and gantt also use.
@@ -547,7 +549,7 @@ mod tests {
         );
         let view = line_chart_view_with_group("progress", "score", Some("team"));
 
-        let data = extract_line_chart(&view, &store, &schema);
+        let data = extract_line_chart(&checked(&view), &store, &schema);
 
         assert_eq!(series_groups(&data), vec![Some("eng"), Some("ops")]);
     }
@@ -565,7 +567,7 @@ mod tests {
         );
         let view = line_chart_view_with_group("progress", "score", Some("team"));
 
-        let data = extract_line_chart(&view, &store, &schema);
+        let data = extract_line_chart(&checked(&view), &store, &schema);
 
         // The partition reorders series, never points within a series:
         // eng gets b(x=2) then c(x=3), not file order c then b.

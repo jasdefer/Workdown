@@ -19,13 +19,14 @@ use std::collections::HashMap;
 use serde::Serialize;
 
 use crate::model::schema::Schema;
-use crate::model::views::{View, ViewKind};
+use crate::model::views::ViewKind;
 use crate::model::WorkItem;
 use crate::store::Store;
 use crate::walker::walk_up;
 
 use super::common::{build_card, Card, UnplacedCard};
 use super::gantt::{resolve_bars, GanttBar, GanttResolution};
+use super::CheckedView;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct GanttByInitiativeData {
@@ -40,7 +41,7 @@ pub struct Initiative {
 }
 
 pub fn extract_gantt_by_initiative(
-    view: &View,
+    view: &CheckedView<'_>,
     store: &Store,
     schema: &Schema,
 ) -> GanttByInitiativeData {
@@ -124,6 +125,7 @@ fn walk_to_root<'store>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view_data::test_support::checked;
     use chrono::NaiveDate;
 
     use crate::model::schema::FieldTypeConfig;
@@ -255,7 +257,7 @@ mod tests {
         );
         let view = view_end("start", "end", "parent");
 
-        let data = extract_gantt_by_initiative(&view, &store, &schema);
+        let data = extract_gantt_by_initiative(&checked(&view), &store, &schema);
 
         assert_eq!(data.initiatives.len(), 1);
         let init = &data.initiatives[0];
@@ -303,7 +305,7 @@ mod tests {
         );
         let view = view_end("start", "end", "parent");
 
-        let data = extract_gantt_by_initiative(&view, &store, &schema);
+        let data = extract_gantt_by_initiative(&checked(&view), &store, &schema);
 
         assert_eq!(data.initiatives.len(), 2);
         assert_eq!(data.initiatives[0].root.id.as_str(), "alpha");
@@ -340,7 +342,7 @@ mod tests {
         );
         let view = view_end("start", "end", "parent");
 
-        let data = extract_gantt_by_initiative(&view, &store, &schema);
+        let data = extract_gantt_by_initiative(&checked(&view), &store, &schema);
 
         assert_eq!(data.initiatives.len(), 2);
         assert_eq!(data.initiatives[0].root.id.as_str(), "a");
@@ -386,7 +388,7 @@ mod tests {
         );
         let view = view_end("start", "end", "parent");
 
-        let data = extract_gantt_by_initiative(&view, &store, &schema);
+        let data = extract_gantt_by_initiative(&checked(&view), &store, &schema);
 
         assert_eq!(data.initiatives.len(), 1);
         assert_eq!(data.initiatives[0].root.id.as_str(), "grand");
@@ -426,7 +428,7 @@ mod tests {
         );
         let view = view_end("start", "end", "parent");
 
-        let data = extract_gantt_by_initiative(&view, &store, &schema);
+        let data = extract_gantt_by_initiative(&checked(&view), &store, &schema);
 
         assert_eq!(data.initiatives.len(), 1);
         assert_eq!(data.initiatives[0].root.id.as_str(), "mid");
@@ -481,7 +483,7 @@ mod tests {
             },
         };
 
-        let data = extract_gantt_by_initiative(&view, &store, &schema);
+        let data = extract_gantt_by_initiative(&checked(&view), &store, &schema);
 
         assert_eq!(data.initiatives.len(), 1);
         let init = &data.initiatives[0];
@@ -531,7 +533,7 @@ mod tests {
         );
         let view = view_after("start", "depends_on", "estimate", "parent");
 
-        let data = extract_gantt_by_initiative(&view, &store, &schema);
+        let data = extract_gantt_by_initiative(&checked(&view), &store, &schema);
 
         assert!(data.unplaced.is_empty(), "got {:?}", data.unplaced);
         assert_eq!(data.initiatives.len(), 1);
@@ -562,7 +564,7 @@ mod tests {
         );
         let view = view_end("start", "end", "parent");
 
-        let data = extract_gantt_by_initiative(&view, &store, &schema);
+        let data = extract_gantt_by_initiative(&checked(&view), &store, &schema);
 
         assert!(data.initiatives.is_empty());
         assert_eq!(data.unplaced.len(), 1);
@@ -626,7 +628,7 @@ mod tests {
             },
         };
 
-        let data = extract_gantt_by_initiative(&view, &store, &schema);
+        let data = extract_gantt_by_initiative(&checked(&view), &store, &schema);
 
         let init = &data.initiatives[0];
         assert_eq!(init.root.title.as_deref(), Some("User Auth Epic"));

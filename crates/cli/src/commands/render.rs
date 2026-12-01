@@ -120,7 +120,7 @@ fn render_single(
         anyhow::bail!("view '{}' failed validation — see warnings above", view.id);
     };
 
-    let view_data = view_data::extract(checked, store, schema, calendar);
+    let view_data = view_data::extract(&checked, store, schema, calendar);
     emit_unplaced_warnings(view, &view_data);
     let description = render::description::description_for(view);
     let markdown = render_view_data(&view_data, link_base, &description);
@@ -159,7 +159,7 @@ fn render_all(
 
     for checked in renderable {
         let view = checked.view();
-        let view_data = view_data::extract(checked, store, schema, calendar);
+        let view_data = view_data::extract(&checked, store, schema, calendar);
         emit_unplaced_warnings(view, &view_data);
         let description = render::description::description_for(view);
         let markdown = render_view_data(&view_data, link_base, &description);

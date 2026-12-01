@@ -27,11 +27,12 @@ use serde::Serialize;
 
 use crate::model::calendar::WorkingCalendar;
 use crate::model::schema::{FieldType, Schema};
-use crate::model::views::{View, ViewKind};
+use crate::model::views::ViewKind;
 use crate::store::Store;
 
 use super::common::{as_date, as_size, build_card, UnplacedCard, UnplacedReason, ViewOrder};
 use super::filter::filtered_items;
+use super::CheckedView;
 
 /// How a [`WorkloadBucket::total`] should be interpreted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
@@ -64,7 +65,7 @@ pub struct WorkloadBucket {
 }
 
 pub fn extract_workload(
-    view: &View,
+    view: &CheckedView<'_>,
     store: &Store,
     schema: &Schema,
     config_calendar: &WorkingCalendar,
@@ -237,6 +238,7 @@ fn dense_working_buckets(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view_data::test_support::checked;
     use chrono::NaiveDate;
 
     use crate::model::schema::{FieldTypeConfig, Schema};
@@ -326,7 +328,7 @@ mod tests {
         );
         let view = workload_view("start", "end", "effort");
 
-        let data = extract_workload(&view, &store, &schema, &business_week());
+        let data = extract_workload(&checked(&view), &store, &schema, &business_week());
 
         assert_eq!(data.buckets.len(), 4);
         for bucket in &data.buckets {
@@ -354,7 +356,7 @@ mod tests {
         );
         let view = workload_view("start", "end", "effort");
 
-        let data = extract_workload(&view, &store, &schema, &business_week());
+        let data = extract_workload(&checked(&view), &store, &schema, &business_week());
 
         // 5 working days, 10/5 = 2.0 each, no Sat/Sun buckets.
         assert_eq!(data.buckets.len(), 5);
@@ -394,7 +396,7 @@ mod tests {
             Weekday::Sunday,
         ]);
 
-        let data = extract_workload(&view, &store, &schema, &all_days);
+        let data = extract_workload(&checked(&view), &store, &schema, &all_days);
 
         assert_eq!(data.buckets.len(), 7);
         for bucket in &data.buckets {
@@ -432,7 +434,7 @@ mod tests {
         );
         let view = workload_view("start", "end", "effort");
 
-        let data = extract_workload(&view, &store, &schema, &business_week());
+        let data = extract_workload(&checked(&view), &store, &schema, &business_week());
 
         // Mon: a=2, Tue: a=2 + b=1 = 3, Wed: b=1.
         assert_eq!(data.buckets.len(), 3);
@@ -471,7 +473,7 @@ mod tests {
         );
         let view = workload_view("start", "end", "effort");
 
-        let data = extract_workload(&view, &store, &schema, &business_week());
+        let data = extract_workload(&checked(&view), &store, &schema, &business_week());
 
         // Mon=3, Tue=0, Wed=0, Thu=1 — 4 buckets, no weekends in range.
         assert_eq!(data.buckets.len(), 4);
@@ -499,7 +501,7 @@ mod tests {
         );
         let view = workload_view("start", "end", "effort");
 
-        let data = extract_workload(&view, &store, &schema, &business_week());
+        let data = extract_workload(&checked(&view), &store, &schema, &business_week());
 
         // Fri + Mon, no Sat/Sun.
         assert_eq!(data.buckets.len(), 2);
@@ -525,7 +527,7 @@ mod tests {
         );
         let view = workload_view("start", "end", "effort");
 
-        let data = extract_workload(&view, &store, &schema, &business_week());
+        let data = extract_workload(&checked(&view), &store, &schema, &business_week());
 
         assert!(data.buckets.is_empty());
         assert_eq!(data.unplaced.len(), 1);
@@ -552,7 +554,7 @@ mod tests {
         );
         let view = workload_view("start", "end", "effort");
 
-        let data = extract_workload(&view, &store, &schema, &business_week());
+        let data = extract_workload(&checked(&view), &store, &schema, &business_week());
 
         assert!(data.buckets.is_empty());
         match &data.unplaced[0].reason {
@@ -579,7 +581,7 @@ mod tests {
         );
         let view = workload_view("start", "end", "effort");
 
-        let data = extract_workload(&view, &store, &schema, &business_week());
+        let data = extract_workload(&checked(&view), &store, &schema, &business_week());
 
         assert!(data.buckets.is_empty());
         assert_eq!(data.unplaced.len(), 1);
@@ -601,7 +603,7 @@ mod tests {
         let store = make_store(&schema, vec![]);
         let view = workload_view("start", "end", "effort");
 
-        let data = extract_workload(&view, &store, &schema, &business_week());
+        let data = extract_workload(&checked(&view), &store, &schema, &business_week());
 
         assert!(data.buckets.is_empty());
         assert!(data.unplaced.is_empty());
@@ -635,7 +637,7 @@ mod tests {
         );
         let view = workload_view("start", "end", "effort");
 
-        let data = extract_workload(&view, &store, &schema, &business_week());
+        let data = extract_workload(&checked(&view), &store, &schema, &business_week());
 
         assert_eq!(data.buckets.len(), 2);
         assert_eq!(data.unit, WorkloadUnit::Number);
@@ -671,7 +673,7 @@ mod tests {
         );
         let view = workload_view("start", "end", "effort");
 
-        let data = extract_workload(&view, &store, &schema, &business_week());
+        let data = extract_workload(&checked(&view), &store, &schema, &business_week());
 
         assert_eq!(data.unit, WorkloadUnit::Duration);
         assert_eq!(data.buckets.len(), 4);
@@ -707,7 +709,7 @@ mod tests {
             vec![Weekday::Tuesday, Weekday::Wednesday],
         );
 
-        let data = extract_workload(&view, &store, &schema, &config_calendar);
+        let data = extract_workload(&checked(&view), &store, &schema, &config_calendar);
 
         // Override wins: 2 buckets (Tue, Wed), each 1.0.
         assert_eq!(data.buckets.len(), 2);

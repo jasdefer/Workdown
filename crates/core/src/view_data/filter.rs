@@ -9,63 +9,59 @@
 //! re-derive it for items they discover elsewhere (tree children, via
 //! `ViewOrder` in the `common` module), or replace it where the kind has an
 //! intrinsic order of its own (gantt bars by time, treemap nodes by size).
+//!
+//! Nothing here parses: the conditions and the sort keys arrive parsed
+//! in the [`CheckedView`], which read them once when it cleared the view.
 
 use crate::model::schema::Schema;
-use crate::model::views::View;
 use crate::model::WorkItem;
 use crate::query::engine::filter_and_sort;
-use crate::query::parse::{parse_sort, parse_where};
-use crate::query::types::{Predicate, QueryRequest, SortSpec};
+use crate::query::types::{Predicate, QueryRequest};
 use crate::store::Store;
 
-/// Return items matching the view's `where` clauses, in the view's order.
-///
-/// Panics if a `where` clause or a `sort` key fails to parse —
-/// `views_check` must have validated the view before it reaches this
-/// layer.
+use super::CheckedView;
+
+/// Return the items meeting the view's conditions, in the view's order.
 pub fn filtered_items<'store>(
-    view: &View,
+    view: &CheckedView<'_>,
     store: &'store Store,
     schema: &Schema,
 ) -> Vec<&'store WorkItem> {
-    run_filter(&view.where_clauses, &view.sort_keys, store, schema)
+    run_filter(view, &[], store, schema)
 }
 
-/// Like [`filtered_items`], but AND-combines additional `where` clauses
-/// with the view-level ones. Used by views that filter per-row inside a
-/// single view (e.g. metric, where each row narrows the view's items
-/// further).
+/// Like [`filtered_items`], narrowed further by the `where:` clauses of
+/// the metric row at `row_index` — each row of a metric view scopes to
+/// its own subset of the view's items.
 ///
-/// Panics if any clause fails to parse — `views_check` must validate
-/// both view-level and per-row clauses before this layer runs.
-pub fn filtered_items_with_extras<'store>(
-    view: &View,
-    extras: &[String],
+/// Panics when the view has no such row: the caller iterates the rows
+/// the `CheckedView` was built from.
+pub fn filtered_items_of_row<'store>(
+    view: &CheckedView<'_>,
+    row_index: usize,
     store: &'store Store,
     schema: &Schema,
 ) -> Vec<&'store WorkItem> {
-    if extras.is_empty() {
-        return filtered_items(view, store, schema);
-    }
-    let mut combined = view.where_clauses.clone();
-    combined.extend(extras.iter().cloned());
-    run_filter(&combined, &view.sort_keys, store, schema)
+    run_filter(view, &view.row_conditions[row_index], store, schema)
 }
 
 fn run_filter<'store>(
-    where_clauses: &[String],
-    sort_keys: &[String],
+    view: &CheckedView<'_>,
+    row_conditions: &[Predicate],
     store: &'store Store,
     schema: &Schema,
 ) -> Vec<&'store WorkItem> {
-    let sort: Vec<SortSpec> = sort_keys
-        .iter()
-        .map(|key| parse_sort(key).expect("views_check validates sort keys before extraction"))
-        .collect();
+    let mut conditions: Vec<Predicate> = view.conditions.clone();
+    conditions.extend(row_conditions.iter().cloned());
+    let predicate = match conditions.len() {
+        0 => None,
+        1 => conditions.pop(),
+        _ => Some(Predicate::And(conditions)),
+    };
     let request = QueryRequest {
-        predicate: build_predicate(where_clauses),
+        predicate,
         search: vec![],
-        sort,
+        sort: view.sort.clone(),
         fields: vec![],
     };
     // The sorter breaks every remaining tie by id, so no keys at all is
@@ -73,21 +69,6 @@ fn run_filter<'store>(
     let (_columns, items) = filter_and_sort(&request, store, schema)
         .expect("views_check validates where clauses before extraction");
     items
-}
-
-fn build_predicate(where_clauses: &[String]) -> Option<Predicate> {
-    if where_clauses.is_empty() {
-        return None;
-    }
-    let predicates: Vec<Predicate> = where_clauses
-        .iter()
-        .map(|raw| parse_where(raw).expect("views_check validates where clauses"))
-        .collect();
-    if predicates.len() == 1 {
-        predicates.into_iter().next()
-    } else {
-        Some(Predicate::And(predicates))
-    }
 }
 
 // ── Tests ───────────────────────────────────────────────────────────
@@ -98,9 +79,9 @@ mod tests {
     use chrono::NaiveDate;
 
     use crate::model::schema::FieldTypeConfig;
-    use crate::model::views::{DisplayConfig, ViewKind};
+    use crate::model::views::{Aggregate, DisplayConfig, MetricRow, View, ViewKind};
     use crate::model::FieldValue;
-    use crate::view_data::test_support::{make_item, make_schema, make_store};
+    use crate::view_data::test_support::{checked, make_item, make_schema, make_store};
 
     fn table_view(sort: Vec<&str>) -> View {
         View {
@@ -165,16 +146,17 @@ mod tests {
     #[test]
     fn absent_sort_is_id_order() {
         let (schema, store) = store();
-        let items = filtered_items(&table_view(vec![]), &store, &schema);
+        let items = filtered_items(&checked(&table_view(vec![])), &store, &schema);
         assert_eq!(ids(&items), ["a", "b", "c"]);
     }
 
     #[test]
     fn sort_key_orders_by_the_field_with_direction() {
         let (schema, store) = store();
-        let ascending = filtered_items(&table_view(vec!["created"]), &store, &schema);
+        let ascending = filtered_items(&checked(&table_view(vec!["created"])), &store, &schema);
         assert_eq!(ids(&ascending), ["b", "c", "a"]);
-        let descending = filtered_items(&table_view(vec!["created:desc"]), &store, &schema);
+        let descending =
+            filtered_items(&checked(&table_view(vec!["created:desc"])), &store, &schema);
         assert_eq!(ids(&descending), ["a", "c", "b"]);
     }
 
@@ -182,26 +164,33 @@ mod tests {
     fn later_keys_break_ties_and_id_breaks_the_last() {
         let (schema, store) = store();
         let items = filtered_items(
-            &table_view(vec!["points:desc", "created:desc"]),
+            &checked(&table_view(vec!["points:desc", "created:desc"])),
             &store,
             &schema,
         );
         // b and c tie on points; created:desc puts c first; a trails.
         assert_eq!(ids(&items), ["c", "b", "a"]);
-        let by_points_only = filtered_items(&table_view(vec!["points:desc"]), &store, &schema);
+        let by_points_only =
+            filtered_items(&checked(&table_view(vec!["points:desc"])), &store, &schema);
         // Same tie, no second key: the id decides.
         assert_eq!(ids(&by_points_only), ["b", "c", "a"]);
     }
 
     #[test]
-    fn per_row_extras_keep_the_view_order() {
+    fn a_metric_rows_own_clauses_narrow_further_and_keep_the_view_order() {
         let (schema, store) = store();
-        let items = filtered_items_with_extras(
-            &table_view(vec!["created:desc"]),
-            &["points=2".to_owned()],
-            &store,
-            &schema,
-        );
+        let view = View {
+            kind: ViewKind::Metric {
+                metrics: vec![MetricRow {
+                    label: None,
+                    aggregate: Aggregate::Count,
+                    value: None,
+                    where_clauses: vec!["points=2".to_owned()],
+                }],
+            },
+            ..table_view(vec!["created:desc"])
+        };
+        let items = filtered_items_of_row(&checked(&view), 0, &store, &schema);
         assert_eq!(ids(&items), ["c", "b"]);
     }
 }
