@@ -6,16 +6,23 @@
 //! semantics in detail; this file catches wiring problems (module
 //! boundaries, parser ↔ extractor contracts, lifetime or trait issues)
 //! that in-module fixtures can miss.
+//!
+//! The second half does the same for `extract_page`, the view page's
+//! entry point: what a quick filter's pick does to the data and its frame.
 
 use std::fs;
 use std::path::PathBuf;
 
 use tempfile::TempDir;
 use workdown_core::model::calendar::WorkingCalendar;
+use workdown_core::model::resources::Resources;
 use workdown_core::parser::schema::load_schema;
 use workdown_core::parser::views::load_views;
 use workdown_core::store::Store;
-use workdown_core::view_data::{extract, ChartValue, CheckedView, ViewData};
+use workdown_core::view_data::{
+    extract, extract_page, ChartValue, CheckedView, ColorMeaning, QuickFilterPick, ViewData,
+    ViewPage,
+};
 
 const SCHEMA_YAML: &str = "\
 fields:
@@ -276,4 +283,153 @@ fn extract_exercises_every_variant() {
             (id, data) => panic!("unexpected view/variant pair: id={id}, data={data:?}"),
         }
     }
+}
+
+// ── extract_page: the view page's frame ──────────────────────────────
+//
+// What a quick filter's pick does to a view is decided here, in core:
+// the data, the legend's counts and the pick reported back all describe
+// the same items. The server only passes the pick through.
+
+const PAGE_SCHEMA_YAML: &str = "\
+fields:
+  status:
+    type: choice
+    values: [open, done]
+  tint:
+    type: color
+    when:
+      - if: status == \"done\"
+        then: green
+    default: gray
+";
+
+const PAGE_VIEWS_YAML: &str = "\
+views:
+  - id: switched
+    type: table
+    quick_filter: status
+    display:
+      fields: [id, status]
+  - id: plain
+    type: table
+    display:
+      fields: [id, status]
+";
+
+/// The view page of `view_id` for `pick`, over two done items, one open
+/// item and one without a status.
+fn page_of(view_id: &str, pick: &QuickFilterPick) -> ViewPage {
+    let tmp = TempDir::new().expect("tempdir");
+    let root = tmp.path();
+    fs::create_dir_all(root.join("workdown-items")).unwrap();
+    fs::write(root.join("schema.yaml"), PAGE_SCHEMA_YAML).unwrap();
+    fs::write(root.join("views.yaml"), PAGE_VIEWS_YAML).unwrap();
+    for (name, frontmatter) in [
+        ("done-1.md", "status: done\n"),
+        ("done-2.md", "status: done\n"),
+        ("open-1.md", "status: open\n"),
+        ("bare.md", ""),
+    ] {
+        fs::write(
+            root.join("workdown-items").join(name),
+            format!("---\n{frontmatter}---\n"),
+        )
+        .unwrap();
+    }
+
+    let schema = load_schema(&root.join("schema.yaml")).unwrap();
+    let views = load_views(&root.join("views.yaml")).unwrap();
+    let store = Store::load(&root.join("workdown-items"), &schema).unwrap();
+    let view = views
+        .views
+        .iter()
+        .find(|view| view.id == view_id)
+        .expect("the fixture has the view");
+    let checked = CheckedView::new(view, &[]).expect("fixture views are valid");
+
+    extract_page(
+        &checked,
+        pick,
+        &store,
+        &schema,
+        &Resources::default(),
+        &WorkingCalendar::default_business_week(),
+    )
+}
+
+fn row_ids(page: &ViewPage) -> Vec<&str> {
+    match &page.view {
+        ViewData::Table(table) => table.rows.iter().map(|row| row.id.as_str()).collect(),
+        other => panic!("expected a table, got {other:?}"),
+    }
+}
+
+/// How many items the legend counts, over all of its colors.
+fn legend_item_count(page: &ViewPage) -> usize {
+    let legend = page.color_legend.as_ref().expect("the view has a legend");
+    match &legend.meaning {
+        ColorMeaning::ByValue {
+            entries, written, ..
+        } => {
+            entries.iter().map(|entry| entry.count).sum::<usize>()
+                + written.iter().map(|entry| entry.count).sum::<usize>()
+        }
+        other => panic!("expected a by-value legend, got {other:?}"),
+    }
+}
+
+fn value_pick(value: &str) -> QuickFilterPick {
+    QuickFilterPick::Value {
+        value: value.to_owned(),
+    }
+}
+
+#[test]
+fn a_pick_narrows_the_data_and_the_legend_together_and_is_reported_back() {
+    let page = page_of("switched", &value_pick("done"));
+
+    assert_eq!(row_ids(&page), ["done-1", "done-2"]);
+    assert_eq!(legend_item_count(&page), 2);
+
+    let quick_filter = page.quick_filter.as_ref().expect("the view has the slot");
+    assert_eq!(quick_filter.field, "status");
+    let offered: Vec<&str> = quick_filter
+        .options
+        .iter()
+        .map(|option| option.value.as_str())
+        .collect();
+    assert_eq!(offered, ["open", "done"]);
+    assert_eq!(quick_filter.picked, value_pick("done"));
+}
+
+#[test]
+fn the_no_value_pick_keeps_the_items_without_one() {
+    let page = page_of("switched", &QuickFilterPick::NoValue);
+
+    assert_eq!(row_ids(&page), ["bare"]);
+    assert_eq!(
+        page.quick_filter.as_ref().unwrap().picked,
+        QuickFilterPick::NoValue
+    );
+}
+
+#[test]
+fn a_pick_that_is_not_on_offer_shows_the_whole_view_and_says_so() {
+    let page = page_of("switched", &value_pick("archived"));
+
+    assert_eq!(row_ids(&page).len(), 4);
+    assert_eq!(legend_item_count(&page), 4);
+    assert_eq!(
+        page.quick_filter.as_ref().unwrap().picked,
+        QuickFilterPick::All
+    );
+}
+
+#[test]
+fn a_view_without_the_slot_ignores_a_pick() {
+    let page = page_of("plain", &value_pick("done"));
+
+    assert_eq!(row_ids(&page).len(), 4);
+    assert!(page.quick_filter.is_none());
 }
