@@ -27,7 +27,6 @@ Cards grouped into columns by `status`.
 ## in_progress
 - [Miscellaneous improvements](../workdown-items/misc-work.md)
 - [Derived field expressions](../workdown-items/schema-expressions.md)
-- [The same view once per person fills up the navigation](../workdown-items/view-per-value-variants.md)
 
 ## on_hold
 - [`and` / `or` / `not` in the expression grammar](../workdown-items/expression-logical-combinators.md)
@@ -181,6 +180,7 @@ Cards grouped into columns by `status`.
 - [Make the non-Rust schema mirrors fail loudly when they drift](../workdown-items/view-kind-sync-guards.md)
 - [Sort and group view items in one place, not per renderer](../workdown-items/view-order-in-extractor.md)
 - [Many views are hard to find one's way through](../workdown-items/view-organization.md)
+- [The same view once per person fills up the navigation](../workdown-items/view-per-value-variants.md)
 - [View & item presentation](../workdown-items/view-presentation.md)
 - [Per-view item order: a `sort:` slot on views](../workdown-items/view-sort-slot.md)
 - [Persist view definitions to views.yaml](../workdown-items/view-write-backend.md)

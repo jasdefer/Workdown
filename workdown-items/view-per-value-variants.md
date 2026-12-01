@@ -1,6 +1,6 @@
 ---
 title: The same view once per person fills up the navigation
-status: in_progress
+status: done
 parent: misc-work
 tags: [web-ui, views]
 ---
