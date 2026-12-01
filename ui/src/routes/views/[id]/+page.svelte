@@ -25,7 +25,8 @@
 	import type { QuickFilterPick } from '$lib/api/generated/QuickFilterPick';
 	import ColorLegend from '$lib/views/ColorLegend.svelte';
 	import QuickFilterBar from '$lib/views/QuickFilterBar.svelte';
-	import { savePick, searchWithPick } from '$lib/views/quickFilter';
+	import { savePick } from '$lib/views/quickFilter';
+	import { openItemOf, withoutItem, withPick } from '$lib/views/viewPageQuery';
 	import ViewRenderer from '$lib/views/ViewRenderer.svelte';
 	import { viewHref } from '$lib/views/viewLink';
 	import { placementStore } from '$lib/stores/placement.svelte';
@@ -35,7 +36,7 @@
 
 	let { data }: { data: PageData } = $props();
 
-	const itemId = $derived(page.url.searchParams.get('item'));
+	const itemId = $derived(openItemOf(page.url.searchParams));
 
 	// The open item follows the URL; leaving the page (or the param)
 	// clears it, and the store keeps it as the last opened.
@@ -50,10 +51,7 @@
 	// (the quick filter's pick); the param is read above, so this
 	// unmounts the chrome without touching the view's data.
 	function closeDetail(): void {
-		const params = new URLSearchParams(page.url.search);
-		params.delete('item');
-		const query = params.toString();
-		void goto(`${viewHref(data.viewId)}${query === '' ? '' : `?${query}`}`, {
+		void goto(`${viewHref(data.viewId)}${withoutItem(page.url.search)}`, {
 			keepFocus: true,
 			noScroll: true
 		});
@@ -65,7 +63,7 @@
 	// that merely arrived in a link is not.
 	function pickQuickFilter(pick: QuickFilterPick): void {
 		savePick(data.viewId, pick);
-		void goto(searchWithPick(page.url.search, pick), { keepFocus: true, noScroll: true });
+		void goto(withPick(page.url.search, pick), { keepFocus: true, noScroll: true });
 	}
 
 	function onmutate(): void {

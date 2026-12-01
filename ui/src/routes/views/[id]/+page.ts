@@ -4,13 +4,14 @@
 import { error } from '@sveltejs/kit';
 import { api } from '$lib/api/client';
 import { ALL, pickForPage, pickRequestParam, samePick, savePick } from '$lib/views/quickFilter';
+import { pickOf } from '$lib/views/viewPageQuery';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ params, url }) => {
 	// The quick filter's pick: what the URL says, else what this browser
 	// remembers for the view. Only the pick's own parameters are read, so
 	// opening an item (`?item=`) does not refetch the view.
-	const { pick, remembered } = pickForPage(url.searchParams, params.id);
+	const { pick, remembered } = pickForPage(pickOf(url.searchParams), params.id);
 	const result = await api.getView(params.id, pickRequestParam(pick));
 
 	if (result.status === 422) {

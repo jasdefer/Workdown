@@ -14,7 +14,12 @@
 
 import { isRecord } from './viewKinds';
 
-/** The `color` role's value for "no tint", as `views.yaml` spells it. */
+/**
+ * The `color` role's value for "no tint", as `views.yaml` spells it.
+ * Core owns the spelling (`COLOR_NONE_SENTINEL` in
+ * `crates/core/src/model/views.rs`) and reserves it as a field name;
+ * this is the form's copy of that one word.
+ */
 export const COLOR_NONE = 'none';
 
 /** The roles as the form edits them; `''` and `[]` mean "default". */
@@ -29,25 +34,26 @@ export interface DisplaySeed {
 	draft: DisplayDraft;
 	/** The persisted block says `fields: []`: keep it while none is picked. */
 	keepEmptyFields: boolean;
-	/** Keys this form does not know, carried through a save untouched. */
-	rest: Record<string, unknown>;
 }
 
 function text(value: unknown): string {
 	return typeof value === 'string' ? value : '';
 }
 
-/** Split a persisted `display:` block (or its absence) into form state. */
+/**
+ * Read a persisted `display:` block (or its absence) into form state.
+ * The block has exactly these four roles: core refuses any other key,
+ * reading and writing, so there is nothing else to carry.
+ */
 export function seedDisplay(display: unknown): DisplaySeed {
 	const record = isRecord(display) ? display : {};
-	const { title, subtitle, color, fields, ...rest } = record;
+	const { title, subtitle, color, fields } = record;
 	const names = Array.isArray(fields)
 		? fields.filter((name): name is string => typeof name === 'string')
 		: [];
 	return {
 		draft: { title: text(title), subtitle: text(subtitle), color: text(color), fields: names },
-		keepEmptyFields: Array.isArray(fields) && fields.length === 0,
-		rest
+		keepEmptyFields: Array.isArray(fields) && fields.length === 0
 	};
 }
 
@@ -57,10 +63,9 @@ export function seedDisplay(display: unknown): DisplaySeed {
  */
 export function displayPayload(
 	draft: DisplayDraft,
-	keepEmptyFields: boolean,
-	rest: Record<string, unknown>
+	keepEmptyFields: boolean
 ): Record<string, unknown> | undefined {
-	const display: Record<string, unknown> = { ...rest };
+	const display: Record<string, unknown> = {};
 	if (draft.title !== '') display.title = draft.title;
 	if (draft.subtitle !== '') display.subtitle = draft.subtitle;
 	if (draft.color !== '') display.color = draft.color;

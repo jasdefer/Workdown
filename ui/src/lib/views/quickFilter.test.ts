@@ -4,11 +4,9 @@ import {
 	NO_VALUE,
 	loadPick,
 	pickForPage,
-	pickFromUrl,
 	pickRequestParam,
 	samePick,
 	savePick,
-	searchWithPick,
 	valuePick
 } from './quickFilter';
 import {
@@ -18,38 +16,6 @@ import {
 } from '$lib/testing/storageStub';
 
 afterEach(removeStorageStub);
-
-describe('pickFromUrl', () => {
-	it('reads a value, the empty value and the all flag', () => {
-		expect(pickFromUrl(new URLSearchParams('?pick=ben'))).toEqual(valuePick('ben'));
-		expect(pickFromUrl(new URLSearchParams('?pick='))).toEqual(NO_VALUE);
-		expect(pickFromUrl(new URLSearchParams('?pick-all'))).toEqual(ALL);
-	});
-
-	it('says nothing when the URL names no pick', () => {
-		expect(pickFromUrl(new URLSearchParams('?item=task-1'))).toBeNull();
-	});
-});
-
-describe('searchWithPick', () => {
-	it('writes each kind of pick', () => {
-		expect(searchWithPick('', valuePick('ben'))).toBe('?pick=ben');
-		expect(searchWithPick('', NO_VALUE)).toBe('?pick=');
-		expect(searchWithPick('', ALL)).toBe('?pick-all');
-	});
-
-	it('replaces the pick and keeps the rest of the query', () => {
-		expect(searchWithPick('?pick=anna&item=task-1', valuePick('ben'))).toBe(
-			'?pick=ben&item=task-1'
-		);
-		expect(searchWithPick('?pick-all&item=task-1', NO_VALUE)).toBe('?pick=&item=task-1');
-	});
-
-	it('round-trips a value that needs encoding', () => {
-		const search = searchWithPick('', valuePick('needs review & more'));
-		expect(pickFromUrl(new URLSearchParams(search))).toEqual(valuePick('needs review & more'));
-	});
-});
 
 describe('pickRequestParam', () => {
 	it('sends the value, the empty string for no value, nothing for all', () => {
@@ -110,10 +76,10 @@ describe('the remembered pick', () => {
 });
 
 describe('pickForPage', () => {
-	it('prefers the URL over the remembered pick', () => {
+	it('prefers the address over the remembered pick', () => {
 		installStorageStub();
 		savePick('board', valuePick('anna'));
-		expect(pickForPage(new URLSearchParams('?pick=ben'), 'board')).toEqual({
+		expect(pickForPage(valuePick('ben'), 'board')).toEqual({
 			pick: valuePick('ben'),
 			remembered: false
 		});
@@ -122,7 +88,7 @@ describe('pickForPage', () => {
 	it('falls back to the remembered pick, and says so', () => {
 		installStorageStub();
 		savePick('board', valuePick('anna'));
-		expect(pickForPage(new URLSearchParams(''), 'board')).toEqual({
+		expect(pickForPage(null, 'board')).toEqual({
 			pick: valuePick('anna'),
 			remembered: true
 		});
@@ -130,6 +96,6 @@ describe('pickForPage', () => {
 
 	it('shows everything when nothing is said and nothing remembered', () => {
 		installStorageStub();
-		expect(pickForPage(new URLSearchParams(''), 'board')).toEqual({ pick: ALL, remembered: false });
+		expect(pickForPage(null, 'board')).toEqual({ pick: ALL, remembered: false });
 	});
 });

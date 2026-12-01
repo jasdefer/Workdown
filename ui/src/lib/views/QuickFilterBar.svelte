@@ -8,7 +8,7 @@
   The server decides what there is to pick and which pick the page was
   narrowed by (`QuickFilter`); this component only draws it and reports
   the click. What a pick does to the URL and to the browser's memory is
-  the page's business (`quickFilter.ts`).
+  the page's business (`viewPageQuery.ts`, `quickFilter.ts`).
 -->
 <script lang="ts">
 	import type { QuickFilter } from '$lib/api/generated/QuickFilter';

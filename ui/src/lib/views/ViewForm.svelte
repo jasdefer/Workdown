@@ -214,11 +214,7 @@
 		saving = true;
 		error = null;
 		const payload: Record<string, unknown> = { type: kind, ...definition };
-		const display = displayPayload(
-			displayDraft,
-			seeded.display.keepEmptyFields,
-			seeded.display.rest
-		);
+		const display = displayPayload(displayDraft, seeded.display.keepEmptyFields);
 		if (display !== undefined) {
 			payload.display = display;
 		}

@@ -16,7 +16,6 @@ describe('seedDisplay', () => {
 			fields: ['id', 'status']
 		});
 		expect(seed.keepEmptyFields).toBe(false);
-		expect(seed.rest).toEqual({});
 	});
 
 	it('treats a missing block as every role on default', () => {
@@ -29,37 +28,33 @@ describe('seedDisplay', () => {
 		expect(seedDisplay({ fields: [] }).keepEmptyFields).toBe(true);
 		expect(seedDisplay({ title: 'title' }).keepEmptyFields).toBe(false);
 	});
-
-	it('carries a key it does not know', () => {
-		expect(seedDisplay({ title: 'title', badge: 'priority' }).rest).toEqual({ badge: 'priority' });
-	});
 });
 
 describe('displayPayload', () => {
 	const unset = { title: '', subtitle: '', color: '', fields: [] };
 
 	it('leaves the block out when no role is set', () => {
-		expect(displayPayload(unset, false, {})).toBeUndefined();
+		expect(displayPayload(unset, false)).toBeUndefined();
 	});
 
 	it('writes only the roles that are set', () => {
-		expect(displayPayload({ ...unset, subtitle: 'assignee', color: 'none' }, false, {})).toEqual({
+		expect(displayPayload({ ...unset, subtitle: 'assignee', color: 'none' }, false)).toEqual({
 			subtitle: 'assignee',
 			color: 'none'
 		});
 	});
 
 	it('keeps an explicit empty fields list while no field is picked', () => {
-		expect(displayPayload(unset, true, {})).toEqual({ fields: [] });
-		expect(displayPayload({ ...unset, fields: ['status'] }, true, {})).toEqual({
+		expect(displayPayload(unset, true)).toEqual({ fields: [] });
+		expect(displayPayload({ ...unset, fields: ['status'] }, true)).toEqual({
 			fields: ['status']
 		});
 	});
 
 	it('round-trips a persisted block unchanged', () => {
-		const block = { title: 'title', fields: ['id', 'status'], badge: 'priority' };
+		const block = { title: 'title', subtitle: 'assignee', color: 'none', fields: ['id', 'status'] };
 		const seed = seedDisplay(block);
-		expect(displayPayload(seed.draft, seed.keepEmptyFields, seed.rest)).toEqual(block);
+		expect(displayPayload(seed.draft, seed.keepEmptyFields)).toEqual(block);
 	});
 });
 
