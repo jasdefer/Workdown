@@ -227,6 +227,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     exports.add::<ResourceList>();
     exports.add::<ConstantData>();
     exports.add::<ResourceOption>();
+    exports.add::<workdown_core::value_source::ValueSourceKind>();
     exports.add::<PaletteColor>();
     exports.add::<FieldTypeOperators>();
     exports.add::<Operator>();

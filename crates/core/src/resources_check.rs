@@ -25,8 +25,9 @@ use indexmap::IndexMap;
 
 use crate::model::diagnostic::{ConfigDiagnosticKind, Diagnostic, FileDiagnosticKind};
 use crate::model::resources::Resources;
-use crate::model::schema::{DefaultValue, FieldType, Schema, Severity};
+use crate::model::schema::{DefaultValue, Schema, Severity};
 use crate::parser::resources::{load_resources, ResourcesLoadError};
+use crate::value_source::{value_source, ValueSource};
 
 /// Load `resources.yaml` from disk and return the parsed resources along
 /// with any diagnostics produced.
@@ -162,20 +163,14 @@ pub(crate) fn validatable_fields<'a>(
         let Some(section_name) = field_definition.resource.as_deref() else {
             continue;
         };
-        // The schema parser allows `resource:` only on these two types;
-        // the guard keeps the value walk below total regardless.
-        if !matches!(
-            field_definition.field_type(),
-            FieldType::String | FieldType::List
-        ) {
-            continue;
-        }
-        if let OptionSet::Usable(entry_ids) = option_set(Some(section_name), resources) {
+        // Which fields a section backs is `value_source`'s rule, shared
+        // with everything that offers the entries to pick from.
+        if let ValueSource::Resource(entries) = value_source(field_definition, resources) {
             validatable.insert(
                 field_name.as_str(),
                 ValidatableField {
                     section: section_name,
-                    entry_ids,
+                    entry_ids: entries.iter().map(|entry| entry.id.as_str()).collect(),
                 },
             );
         }
@@ -185,7 +180,9 @@ pub(crate) fn validatable_fields<'a>(
 }
 
 /// What a field's `resource:` resolves to, and why it might not be
-/// checkable.
+/// checkable — the reasons [`evaluate`] words its findings from. Whether
+/// a field's values are checked at all is [`validatable_fields`]'s
+/// answer, which asks [`value_source`].
 enum OptionSet<'a> {
     /// The section exists and declares at least one entry.
     Usable(HashSet<&'a str>),

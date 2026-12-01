@@ -24,6 +24,7 @@ use crate::model::schema::{FieldDefinition, FieldType, FieldTypeConfig, Schema};
 use crate::model::{FieldValue, WorkItemId};
 use crate::query::types::{operators_for, Operator};
 use crate::store::Store;
+use crate::value_source::{value_source, ValueSourceKind};
 
 /// Every field type, in a stable order — the domain of
 /// [`SchemaData::operators_by_type`].
@@ -151,6 +152,12 @@ pub struct FieldSchema {
     /// Resource section that backs this field, if any. The UI joins it
     /// to the matching [`ResourceList`] to render a value picker.
     pub resource: Option<String>,
+    /// Where the field's values come from — which of the lists in this
+    /// payload a value picker offers (`resource`: the section's
+    /// entries, `declared`: `values`, `items`: the item ids), or that
+    /// there is none. The rule is [`crate::value_source`]'s; the UI
+    /// reads the answer and does not derive it from the type.
+    pub value_source: ValueSourceKind,
     /// `true` for computed fields (an `aggregate` config). The UI marks
     /// these so the user knows the value rolls up the link chain.
     pub aggregate: bool,
@@ -161,7 +168,7 @@ pub struct FieldSchema {
 }
 
 impl FieldSchema {
-    fn from_definition(name: &str, definition: &FieldDefinition) -> Self {
+    fn from_definition(name: &str, definition: &FieldDefinition, resources: &Resources) -> Self {
         let values = match &definition.type_config {
             FieldTypeConfig::Choice { values } | FieldTypeConfig::Multichoice { values } => {
                 Some(values.clone())
@@ -198,6 +205,7 @@ impl FieldSchema {
             duration_max,
             pattern,
             resource: definition.resource.clone(),
+            value_source: value_source(definition, resources).kind(),
             aggregate: definition.aggregate.is_some(),
             inverse: definition.inverse().map(str::to_owned),
         }
@@ -209,7 +217,7 @@ pub fn build(schema: &Schema, store: &Store, resources: &Resources) -> SchemaDat
     let fields = schema
         .fields
         .iter()
-        .map(|(name, definition)| FieldSchema::from_definition(name, definition))
+        .map(|(name, definition)| FieldSchema::from_definition(name, definition, resources))
         .collect();
 
     let mut items: Vec<WorkItemId> = store.all_items().map(|item| item.id.clone()).collect();
@@ -308,6 +316,27 @@ mod tests {
             constants: IndexMap::new(),
             document_loaded: true,
         }
+    }
+
+    /// The field's value source is reported, not left for the UI to
+    /// derive: a section with entries backs the field, a missing one
+    /// leaves it open.
+    #[test]
+    fn build_reports_each_fields_value_source() {
+        let schema = schema_with_assignee();
+        let store = empty_store(&schema);
+
+        let backed = build(&schema, &store, &people_resources());
+        let unbacked = build(&schema, &store, &Resources::default());
+
+        let source_of = |data: &SchemaData| {
+            data.fields
+                .iter()
+                .find(|field| field.name == "assignee")
+                .map(|field| field.value_source)
+        };
+        assert_eq!(source_of(&backed), Some(ValueSourceKind::Resource));
+        assert_eq!(source_of(&unbacked), Some(ValueSourceKind::Open));
     }
 
     #[test]

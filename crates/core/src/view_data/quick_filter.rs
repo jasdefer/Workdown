@@ -14,14 +14,16 @@
 //! built as a condition, never as clause text, so any value an item
 //! holds can be picked, whatever characters it contains.
 //!
-//! Where the values come from, first match wins:
+//! Where the values come from is the field's [`value_source`], the
+//! rule every value picker in the tool follows:
 //!
-//! 1. the field's `resource:` section, when it has entries — labelled
-//!    with each entry's `name`;
-//! 2. a `choice` or `multichoice` field's `values`;
-//! 3. yes and no, for a `boolean`;
-//! 4. otherwise the values the view's own items hold (what its `where:`
-//!    lets through), sorted — a parent, a tag, a free string.
+//! - a resource section's entries, labelled with each entry's `name`;
+//! - a `choice` or `multichoice` field's declared `values`;
+//! - yes and no, for a `boolean`;
+//! - for everything else — a relation, a tag list, a free string — the
+//!   values the view's own items hold (what its `where:` lets through),
+//!   sorted. A relation's source is every item of the project; a quick
+//!   filter offers only the ones this view would show something for.
 //!
 //! A pick that is not among the options — a person who left the
 //! resource list, an epic whose last item moved on — resolves to "All"
@@ -39,14 +41,14 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::common::group_keys;
 use super::filter::filtered_items;
 use super::CheckedView;
 use crate::model::resources::Resources;
-use crate::model::schema::{FieldDefinition, FieldTypeConfig, Schema};
+use crate::model::schema::{FieldDefinition, Schema};
 use crate::model::view_slots;
 use crate::query::types::{Comparison, FieldReference, Operand, Operator, Predicate};
 use crate::store::Store;
+use crate::value_source::{held_values, value_source, ValueSource};
 
 /// What the reader picked in a view's quick filter.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -164,26 +166,16 @@ fn options_for(
     schema: &Schema,
     resources: &Resources,
 ) -> Vec<QuickFilterOption> {
-    let entries = definition
-        .resource
-        .as_deref()
-        .and_then(|section| resources.section(section))
-        .unwrap_or_default();
-    if !entries.is_empty() {
-        return entries
+    match value_source(definition, resources) {
+        ValueSource::Resource(entries) => entries
             .iter()
             .map(|entry| QuickFilterOption {
                 value: entry.id.clone(),
                 label: entry.label().to_owned(),
             })
-            .collect();
-    }
-
-    match &definition.type_config {
-        FieldTypeConfig::Choice { values } | FieldTypeConfig::Multichoice { values } => {
-            values.iter().map(|value| plain_option(value)).collect()
-        }
-        FieldTypeConfig::Boolean => vec![
+            .collect(),
+        ValueSource::Declared(values) => values.iter().map(|value| plain_option(value)).collect(),
+        ValueSource::Boolean => vec![
             QuickFilterOption {
                 value: "true".to_owned(),
                 label: "Yes".to_owned(),
@@ -193,10 +185,10 @@ fn options_for(
                 label: "No".to_owned(),
             },
         ],
-        _ => {
+        ValueSource::Items | ValueSource::Open => {
             let present: BTreeSet<String> = filtered_items(view, store, schema)
                 .into_iter()
-                .flat_map(|item| group_keys(item, field, None))
+                .flat_map(|item| held_values(item, field))
                 .collect();
             present.iter().map(|value| plain_option(value)).collect()
         }
@@ -218,6 +210,7 @@ mod tests {
     use indexmap::IndexMap;
 
     use crate::model::resources::ResourceEntry;
+    use crate::model::schema::FieldTypeConfig;
     use crate::model::views::{DisplayConfig, View, ViewKind};
     use crate::model::{FieldValue, WorkItemId};
     use crate::view_data::test_support::{checked, make_item, make_schema, make_store};

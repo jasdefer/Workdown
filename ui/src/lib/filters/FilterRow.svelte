@@ -43,13 +43,19 @@
 	// field, so the widgets below pick by field type and fall back to
 	// free-text members rather than guessing by elimination.
 	const isMulti = $derived(isMultiValueOperator(row.operator));
-	const picksFromChoices = $derived(fieldType === 'choice' || fieldType === 'multichoice');
-	const isRelation = $derived(fieldType === 'link' || fieldType === 'links');
+	// Where the field's values come from is the server's answer
+	// (`value_source`, one rule in core for every value picker); the row
+	// only picks the widget for it.
+	const valueSource = $derived(fieldDef?.value_source);
+	const picksFromChoices = $derived(valueSource === 'declared');
+	const isRelation = $derived(valueSource === 'items');
 	// A `resource:`-backed field filters by the stored id, so the picker
 	// offers labels and sets ids — the same join the item editor makes.
-	// Empty when the section is missing or has no entries, which falls the
-	// row back to free text.
-	const resourceOptions = $derived(schemaStore.resourceOptions(fieldDef));
+	// A section that is missing or has no entries is not a source: the
+	// field is then `open` and the row falls back to free text.
+	const resourceOptions = $derived(
+		valueSource === 'resource' ? schemaStore.resourceOptions(fieldDef) : []
+	);
 	const selectedValues = $derived(row.values);
 	const scalarValue = $derived(row.value ?? '');
 
@@ -260,7 +266,7 @@
 						<option value={stray}>{stray} (unknown)</option>
 					{/each}
 				</select>
-			{:else if fieldType === 'choice' || fieldType === 'multichoice'}
+			{:else if picksFromChoices}
 				<select
 					value={scalarValue}
 					onchange={(event) => {
@@ -275,7 +281,7 @@
 						<option value={stray}>{stray} (unknown)</option>
 					{/each}
 				</select>
-			{:else if fieldType === 'boolean'}
+			{:else if valueSource === 'boolean'}
 				<select
 					value={scalarValue}
 					onchange={(event) => {
@@ -303,7 +309,7 @@
 						setValue(event.currentTarget.value);
 					}}
 				/>
-			{:else if fieldType === 'link' || fieldType === 'links'}
+			{:else if isRelation}
 				<select
 					value={scalarValue}
 					onchange={(event) => {
