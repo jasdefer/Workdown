@@ -5,6 +5,25 @@ tagged version into the top of that version's GitHub release page, so
 entries are written for people using workdown, not for people reading
 its source — internal refactors are deliberately absent.
 
+## Unreleased
+
+### Added
+
+- A work item can be deleted, from the terminal (`workdown delete
+  <id>`) and in the web UI (a Delete button in the item detail). The
+  references other items hold to it are removed with it, so nothing is
+  left pointing at an item that no longer exists. Two choices, in the
+  web UI's confirmation dialog and as flags: `--keep-references`
+  leaves the references in place as broken links for `workdown
+  validate` to report, and `--cascade <field>` also deletes the items
+  pointing at the deleted one through that link field and everything
+  below them (`--cascade parent` deletes an item with all its
+  descendants). Mentions of the id in descriptions, views and other
+  project files are listed and not changed. `--dry-run` prints what a
+  deletion would do. The web UI refuses while the timer runs on an
+  item the deletion would remove. There is no undo besides version
+  control.
+
 ## 0.2.16 - 2026-12-01
 
 ### Added

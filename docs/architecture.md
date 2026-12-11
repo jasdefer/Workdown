@@ -30,7 +30,7 @@ flowchart TD
     spine --> render["render: view_data::extract to crate::render to views/id.md"]
     spine --> validate["validate: diagnostics to exit code"]
     spine --> serve["serve: HTTP envelope to SvelteKit SPA"]
-    cli --> mutate["mutations: add, set, unset, move, rename, body<br/>own three-phase path, not load_project"]
+    cli --> mutate["mutations: add, set, unset, move, rename, delete, body<br/>own three-phase path, not load_project"]
 ```
 
 ## The spine
@@ -124,7 +124,7 @@ On the client side, `ui/src/lib/api/client.ts` unwraps the envelope once for eve
 
 ### Mutations — the file, then a reload
 
-`add`, `set`, `unset`, `move`, `rename` and `body` do **not** go through `load_project`. They share the three-phase shape of `crate::operations::set::run_set`:
+`add`, `set`, `unset`, `move`, `rename`, `delete` and `body` do **not** go through `load_project`. They share the three-phase shape of `crate::operations::set::run_set`:
 
 1. **Pre-flight** — load schema and store, validate the id and field, read the target file, capture the pre-mutation diagnostics. Hard errors here never touch disk.
 2. **Compute** — build the new frontmatter map, and decide whether a write is needed at all.
@@ -133,6 +133,8 @@ On the client side, `ui/src/lib/api/client.ts` unwraps the envelope once for eve
 The diff is the interesting part, and it implements [ADR-001](adr/001-snapshot-validation.md)'s save-with-warning rule: a schema violation does not block the save. Any diagnostic present *after* the mutation but not before flips `mutation_caused_warning`, and that flag — not severity, not scope — drives the exit code. Writing an invalid value warns you and saves; leaving an already-invalid value untouched stays quiet.
 
 Frontmatter is rendered by `crate::operations::frontmatter_io::build_frontmatter_yaml`, which emits schema-defined fields in schema order and unknown fields alphabetically after them. Deterministic ordering is what keeps mutations producing clean diffs.
+
+Two mutations change what an id means for every other item: `rename` gives it a new spelling, `delete` takes it away. What they share lives in one module, `crate::operations::references`: who points at an item (every `link`/`links` field, none of them the hierarchy), how a referring file is rewritten (the id replaced, or dropped), and where the id is only mentioned in text (reported, never rewritten). `crate::operations::delete` removes a *set* of items: one item is a set of one, and a cascade through a link field is a step before everything else that grows the set. Its dry run returns the plan as the outcome, and that is how the web UI's dialog asks what a deletion would do (`GET /api/items/{id}/deletion`) before it sends the same choices to `DELETE /api/items/{id}`. One refusal is the server's alone: the timer lives in its memory, so only it can refuse to delete an item a work interval is running on.
 
 Two mutations write configuration rather than items, and both follow the same refuse-or-warn split: `crate::operations::view_write` (`views.yaml`) and `crate::operations::schema_write` (one field of `schema.yaml` at a time). Each serializes a candidate file, refuses it when it would not *load*, and otherwise writes it and diffs diagnostics. They differ in what they load to judge the candidate. A view write re-runs `views_check` alone, because a view cannot change anything outside itself. A schema write runs the whole spine through `crate::project::load_project_with_schema` — `load_project` with the candidate `Schema` in place of the file — because a field change can surface anywhere: items holding a value, a view slot, a compute expression, a config role. The same call, with the field removed in memory, is how `schema_write::field_usage` answers what depends on a field outside the schema file — items, views, config roles, formulas — by asking the checks rather than enumerating the places a field name can appear; only the schema's own references (rules, rollups and pulls naming the field) are listed by name, because a removal that breaks them is a parse failure with nothing further to ask. The write and the usage question share one contract home: their request and answer types live in `crate::mutation_data` beside the item and view contracts, and the operation module holds only the outcome and the errors. A removal asked to drop the field's values is the one schema write that also touches items: after `schema.yaml` is written it rewrites every item file holding the key through the frontmatter writer the `set` operation ends in, then loads the project once more so the warnings it reports are the ones that remain.
 
