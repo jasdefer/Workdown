@@ -9,7 +9,7 @@
 use std::process::ExitCode;
 
 use workdown_core::operations::delete::DeleteOutcome;
-use workdown_core::operations::references::{FieldRewrite, TextualMatch, TextualMatchKind};
+use workdown_core::operations::references::{FieldRewrite, MentionPlace, TextualMatch};
 use workdown_core::operations::rename::RenameOutcome;
 use workdown_core::operations::set::SetOutcome;
 
@@ -287,7 +287,7 @@ fn print_textual_matches(textual_matches: &[TextualMatch]) {
     for textual_match in textual_matches {
         output::warning(&format!(
             "  {kind} match for '{id}' at {path}:{line} — not rewritten, please review",
-            kind = textual_match_kind_label(textual_match.kind),
+            kind = mention_place_label(textual_match.place),
             id = textual_match.id,
             path = textual_match.path.display(),
             line = textual_match.line,
@@ -304,15 +304,11 @@ fn format_field_rewrite(field_rewrite: &FieldRewrite) -> String {
     format!("{field}: {previous} → {new}", field = field_rewrite.field)
 }
 
-fn textual_match_kind_label(kind: TextualMatchKind) -> &'static str {
-    match kind {
-        TextualMatchKind::ItemBody => "body",
-        TextualMatchKind::UnparseableItem => "unparseable item",
-        TextualMatchKind::Config => "config",
-        TextualMatchKind::Schema => "schema",
-        TextualMatchKind::Views => "views",
-        TextualMatchKind::Resources => "resources",
-        TextualMatchKind::Template => "template",
+fn mention_place_label(place: MentionPlace) -> &'static str {
+    match place {
+        MentionPlace::ItemBody => "body",
+        MentionPlace::UnparseableItem => "unparseable item",
+        MentionPlace::Definition(role) => role.label(),
     }
 }
 

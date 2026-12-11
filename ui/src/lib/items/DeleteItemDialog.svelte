@@ -188,7 +188,7 @@
 						{#each deletion.mentions as mention (`${mention.id}:${mention.path}:${String(mention.line)}`)}
 							<li>
 								<code>{mention.path}:{mention.line}</code>
-								<span class="muted">{mentionPlace(mention.kind)}, names {mention.id}</span>
+								<span class="muted">{mentionPlace(mention)}, names {mention.id}</span>
 							</li>
 						{/each}
 					</ul>

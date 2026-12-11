@@ -55,7 +55,6 @@ use workdown_core::mutation_data::{
     ItemDeletionReferences, ItemMention, PreviewField, PreviewRule, ReorderFields, RuleDefinitionWrite, RulePreview,
     SchemaMutationResult, UpdateView, ViewDefinition, ViewMutationResult,
 };
-use workdown_core::operations::references::TextualMatchKind;
 use workdown_core::project_data::ProjectIdentity;
 use workdown_core::query::clause::{Clause, Condition};
 use workdown_core::query::types::{Operator, SortDirection, SortSpec};
@@ -245,7 +244,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     exports.add::<ItemDeletion>();
     exports.add::<ItemMention>();
     exports.add::<ItemDeletionReferences>();
-    exports.add::<TextualMatchKind>();
 
     // View-write contracts (POST /api/views, PATCH /api/views/:id).
     exports.add::<CreateView>();

@@ -7,7 +7,7 @@
 // deletion removes is core's to say.
 
 import type { ItemDeletion } from '$lib/api/generated/ItemDeletion';
-import type { TextualMatchKind } from '$lib/api/generated/TextualMatchKind';
+import type { ItemMention } from '$lib/api/generated/ItemMention';
 import { pluralize } from '$lib/views/format';
 
 /** What the reader decides in the dialog. */
@@ -76,17 +76,11 @@ export function confirmLabel(deletion: ItemDeletion | null): string {
 	return count === 1 ? 'Delete item' : `Delete ${pluralize(count, 'item')}`;
 }
 
-const MENTION_PLACES: Record<TextualMatchKind, string> = {
-	item_body: 'description',
-	unparseable_item: 'unreadable item',
-	config: 'project config',
-	schema: 'schema',
-	views: 'views',
-	resources: 'resources',
-	template: 'template'
-};
-
-/** What kind of file a mention sits in, in a word or two. */
-export function mentionPlace(kind: TextualMatchKind): string {
-	return MENTION_PLACES[kind];
+/**
+ * What kind of file a mention sits in, in a word or two. A project
+ * file is named by its role, the word the git pill uses for it.
+ */
+export function mentionPlace(mention: ItemMention): string {
+	if (mention.role !== 'items') return mention.role;
+	return mention.unparseable ? 'unreadable item' : 'description';
 }

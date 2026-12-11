@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 use workdown_core::model::config::Config;
 use workdown_core::model::WorkItemId;
-use workdown_core::operations::references::TextualMatchKind;
+use workdown_core::model::config::PathRole;
+use workdown_core::operations::references::MentionPlace;
 use workdown_core::operations::rename::{run_rename, RenameError, RenameOptions, RenameOutcome};
 use workdown_core::parser::config::load_config;
 
@@ -96,6 +97,7 @@ fn run(
     run_rename(
         config,
         root,
+        Path::new(".workdown/config.yaml"),
         &WorkItemId::from(old_id.to_owned()),
         &WorkItemId::from(new_id.to_owned()),
         RenameOptions::default(),
@@ -111,6 +113,7 @@ fn run_dry(
     run_rename(
         config,
         root,
+        Path::new(".workdown/config.yaml"),
         &WorkItemId::from(old_id.to_owned()),
         &WorkItemId::from(new_id.to_owned()),
         RenameOptions { dry_run: true },
@@ -407,7 +410,7 @@ fn body_prose_match_reported_but_not_rewritten() {
     let body_matches: Vec<_> = outcome
         .textual_matches
         .iter()
-        .filter(|m| m.kind == TextualMatchKind::ItemBody)
+        .filter(|m| m.place == MentionPlace::ItemBody)
         .collect();
     assert_eq!(body_matches.len(), 1);
 
@@ -434,7 +437,7 @@ fn body_match_respects_kebab_boundary() {
     let body_matches: Vec<_> = outcome
         .textual_matches
         .iter()
-        .filter(|m| m.kind == TextualMatchKind::ItemBody)
+        .filter(|m| m.place == MentionPlace::ItemBody)
         .collect();
     assert!(
         body_matches.is_empty(),
@@ -461,7 +464,7 @@ fn standalone_match_at_various_positions() {
     let body_matches: Vec<_> = outcome
         .textual_matches
         .iter()
-        .filter(|m| m.kind == TextualMatchKind::ItemBody)
+        .filter(|m| m.place == MentionPlace::ItemBody)
         .collect();
     // First three lines match as standalone tokens. Fourth has the
     // id surrounded by hyphens, so the boundary check rejects it.
@@ -483,7 +486,7 @@ fn views_yaml_textual_match_reported() {
     let view_matches: Vec<_> = outcome
         .textual_matches
         .iter()
-        .filter(|m| m.kind == TextualMatchKind::Views)
+        .filter(|m| m.place == MentionPlace::Definition(PathRole::Views))
         .collect();
     assert_eq!(view_matches.len(), 1);
 }
@@ -504,7 +507,7 @@ fn unparseable_item_scanned_whole_file() {
     let unparseable: Vec<_> = outcome
         .textual_matches
         .iter()
-        .filter(|m| m.kind == TextualMatchKind::UnparseableItem)
+        .filter(|m| m.place == MentionPlace::UnparseableItem)
         .collect();
     assert_eq!(unparseable.len(), 1);
 }

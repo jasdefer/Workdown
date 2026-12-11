@@ -125,7 +125,8 @@ async fn delete_answers_200_with_what_it_did() {
                 "id": "epic",
                 "path": "workdown-items/task-a.md",
                 "line": 1,
-                "kind": "item_body",
+                "role": "items",
+                "unparseable": false,
             }],
             "mutation_caused_warning": false,
         })

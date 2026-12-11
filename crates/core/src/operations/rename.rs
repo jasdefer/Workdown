@@ -139,7 +139,8 @@ pub struct PartialFailureContext {
 
 // ── Public API ───────────────────────────────────────────────────────
 
-/// Rename a work item.
+/// Rename a work item. `config_path` is where `config` was read from;
+/// the textual scan reads that file too.
 ///
 /// Three phases:
 ///
@@ -159,11 +160,12 @@ pub struct PartialFailureContext {
 pub fn run_rename(
     config: &Config,
     project_root: &Path,
+    config_path: &Path,
     old_id: &WorkItemId,
     new_id: &WorkItemId,
     options: RenameOptions,
 ) -> Result<RenameOutcome, RenameError> {
-    let context = preflight(config, project_root, old_id, new_id)?;
+    let context = preflight(config, project_root, config_path, old_id, new_id)?;
     let plan = compute_plan(&context)?;
     execute_plan(context, plan, options)
 }
@@ -199,6 +201,7 @@ struct RenameContext {
 fn preflight(
     config: &Config,
     project_root: &Path,
+    config_path: &Path,
     old_id: &WorkItemId,
     new_id: &WorkItemId,
 ) -> Result<RenameContext, RenameError> {
@@ -262,7 +265,7 @@ fn preflight(
         .collect();
 
     Ok(RenameContext {
-        text_files: ProjectTextFiles::resolve(config, project_root),
+        text_files: ProjectTextFiles::resolve(config, project_root, config_path),
         schema,
         resources,
         items_path,

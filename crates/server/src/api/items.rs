@@ -253,7 +253,13 @@ async fn delete_item(
         }
     }
 
-    match run_delete(&state.config, &state.project_root, &work_item_id, options) {
+    match run_delete(
+        &state.config,
+        &state.project_root,
+        &state.config_path,
+        &work_item_id,
+        options,
+    ) {
         Ok(outcome) => ApiResponse::ok_with(
             ItemDeletion::from_outcome(&outcome, &state.project_root),
             outcome.warnings,
@@ -267,8 +273,14 @@ fn plan_deletion(
     id: &WorkItemId,
     options: DeleteOptions,
 ) -> Result<ItemDeletion, DeleteError> {
-    run_delete(&state.config, &state.project_root, id, options)
-        .map(|outcome| ItemDeletion::from_outcome(&outcome, &state.project_root))
+    run_delete(
+        &state.config,
+        &state.project_root,
+        &state.config_path,
+        id,
+        options,
+    )
+    .map(|outcome| ItemDeletion::from_outcome(&outcome, &state.project_root))
 }
 
 /// Map a hard [`DeleteError`] to its HTTP status.

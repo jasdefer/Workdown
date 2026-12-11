@@ -152,6 +152,8 @@ pub struct PartialFailureContext {
 // ── Public API ───────────────────────────────────────────────────────
 
 /// Delete a work item, and with it whatever `options` asks for.
+/// `config_path` is where `config` was read from; the textual scan
+/// reads that file too.
 ///
 /// 1. **Preflight** — load schema and store, check the id and the
 ///    cascade fields, snapshot the diagnostics, grow the set of items
@@ -164,10 +166,11 @@ pub struct PartialFailureContext {
 pub fn run_delete(
     config: &Config,
     project_root: &Path,
+    config_path: &Path,
     id: &WorkItemId,
     options: DeleteOptions,
 ) -> Result<DeleteOutcome, DeleteError> {
-    let context = preflight(config, project_root, id, &options)?;
+    let context = preflight(config, project_root, config_path, id, &options)?;
     let plan = compute_plan(&context, &options)?;
     execute_plan(context, plan, options)
 }
@@ -189,6 +192,7 @@ struct DeleteContext {
 fn preflight(
     config: &Config,
     project_root: &Path,
+    config_path: &Path,
     id: &WorkItemId,
     options: &DeleteOptions,
 ) -> Result<DeleteContext, DeleteError> {
@@ -226,7 +230,7 @@ fn preflight(
     let doomed = cascade(&store, id, &options.cascade_fields);
 
     Ok(DeleteContext {
-        text_files: ProjectTextFiles::resolve(config, project_root),
+        text_files: ProjectTextFiles::resolve(config, project_root, config_path),
         schema,
         resources,
         items_path,

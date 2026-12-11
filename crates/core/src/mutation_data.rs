@@ -20,13 +20,14 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::model::config::PathRole;
 use crate::model::diagnostic::Diagnostic;
 use crate::model::schema::{AggregateConfig, FieldType, Generator, Severity};
 use crate::model::views::View;
 use crate::model::WorkItemId;
 use crate::operations::add::AddOutcome;
 use crate::operations::delete::DeleteOutcome;
-use crate::operations::references::TextualMatchKind;
+use crate::operations::references::MentionPlace;
 use crate::operations::schema_write::SchemaWriteOutcome;
 use crate::operations::set::{BooleanMode, CollectionMode, SetOperation, SetOutcome};
 use crate::operations::view_write::ViewWriteOutcome;
@@ -206,7 +207,12 @@ pub struct ItemMention {
     /// The file, relative to the project root, with forward slashes.
     pub path: String,
     pub line: usize,
-    pub kind: TextualMatchKind,
+    /// The kind of file, by the config key its path came from; `items`
+    /// for a work item.
+    pub role: PathRole,
+    /// `true` for a work item whose frontmatter does not parse: the
+    /// whole file was searched, not only its body.
+    pub unparseable: bool,
 }
 
 impl ItemDeletion {
@@ -236,7 +242,13 @@ impl ItemDeletion {
                         .to_string_lossy()
                         .replace('\\', "/"),
                     line: textual_match.line,
-                    kind: textual_match.kind,
+                    role: match textual_match.place {
+                        MentionPlace::ItemBody | MentionPlace::UnparseableItem => {
+                            PathRole::WorkItems
+                        }
+                        MentionPlace::Definition(role) => role,
+                    },
+                    unparseable: textual_match.place == MentionPlace::UnparseableItem,
                 })
                 .collect(),
             mutation_caused_warning: outcome.mutation_caused_warning,

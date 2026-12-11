@@ -10,7 +10,8 @@ use tempfile::TempDir;
 use workdown_core::model::config::Config;
 use workdown_core::model::WorkItemId;
 use workdown_core::operations::delete::{run_delete, DeleteError, DeleteOptions, DeleteOutcome};
-use workdown_core::operations::references::TextualMatchKind;
+use workdown_core::model::config::PathRole;
+use workdown_core::operations::references::MentionPlace;
 use workdown_core::parser::config::load_config;
 
 const TEST_SCHEMA: &str = "\
@@ -90,7 +91,13 @@ fn delete(
     id: &str,
     options: DeleteOptions,
 ) -> Result<DeleteOutcome, DeleteError> {
-    run_delete(config, root, &WorkItemId::from(id.to_owned()), options)
+    run_delete(
+        config,
+        root,
+        Path::new(".workdown/config.yaml"),
+        &WorkItemId::from(id.to_owned()),
+        options,
+    )
 }
 
 fn deleted_ids(outcome: &DeleteOutcome) -> Vec<&str> {
@@ -346,12 +353,18 @@ fn mentions_in_remaining_files_are_reported_and_left_alone() {
 
     let outcome = delete(&config, &root, "api", DeleteOptions::default()).unwrap();
 
-    let kinds: Vec<TextualMatchKind> = outcome
+    let places: Vec<MentionPlace> = outcome
         .textual_matches
         .iter()
-        .map(|textual_match| textual_match.kind)
+        .map(|textual_match| textual_match.place)
         .collect();
-    assert_eq!(kinds, [TextualMatchKind::ItemBody, TextualMatchKind::Views]);
+    assert_eq!(
+        places,
+        [
+            MentionPlace::ItemBody,
+            MentionPlace::Definition(PathRole::Views)
+        ]
+    );
     assert!(outcome
         .textual_matches
         .iter()

@@ -6,6 +6,7 @@ import {
 	DEFAULT_CHOICES,
 	deletionQuery,
 	hasReferences,
+	mentionPlace,
 	withCascade
 } from './itemDeletion';
 
@@ -95,5 +96,20 @@ describe('confirmLabel', () => {
 
 	it('carries the number of a cascade', () => {
 		expect(confirmLabel(deletion({ deleted: ['login', 'reset', 'epic'] }))).toBe('Delete 3 items');
+	});
+});
+
+describe('mentionPlace', () => {
+	const mention = { id: 'epic', path: 'x', line: 1, unparseable: false };
+
+	it('names a project file by its role', () => {
+		expect(mentionPlace({ ...mention, role: 'views' })).toBe('views');
+	});
+
+	it('tells a description from an item that does not parse', () => {
+		expect(mentionPlace({ ...mention, role: 'items' })).toBe('description');
+		expect(mentionPlace({ ...mention, role: 'items', unparseable: true })).toBe(
+			'unreadable item'
+		);
 	});
 });

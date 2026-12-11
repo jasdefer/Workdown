@@ -14,13 +14,15 @@
 //!   replace the id (rename) or drop it (delete). Nothing is written
 //!   here; the caller decides the order of its writes.
 //! - **Where is the id only mentioned?** `scan_textual_matches` finds
-//!   it outside typed link fields: bodies, the project's YAML files,
-//!   templates, items that do not parse. Reported, never rewritten.
+//!   it outside typed link fields: item bodies, items that do not
+//!   parse, and every other file `Config::workdown_paths` lists, so the
+//!   scan has no list of project files of its own. Reported, never
+//!   rewritten.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use crate::model::config::Config;
+use crate::model::config::{Config, PathRole};
 use crate::model::diagnostic::Diagnostic;
 use crate::model::schema::{FieldType, Schema};
 use crate::model::work_item::WorkItem;
@@ -58,28 +60,20 @@ pub struct TextualMatch {
     pub id: WorkItemId,
     pub path: PathBuf,
     pub line: usize,
-    pub kind: TextualMatchKind,
+    pub place: MentionPlace,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
-#[serde(rename_all = "snake_case")]
-pub enum TextualMatchKind {
-    /// Mention in a parsed item's freeform Markdown body.
+/// The kind of file a mention sits in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MentionPlace {
+    /// A parsed item's freeform Markdown body.
     ItemBody,
-    /// Mention anywhere in a file whose frontmatter failed to parse:
-    /// body cannot be told from frontmatter there, so the whole file is
-    /// scanned.
+    /// A file whose frontmatter failed to parse: body cannot be told
+    /// from frontmatter there, so the whole file is scanned.
     UnparseableItem,
-    /// `.workdown/config.yaml`.
-    Config,
-    /// `schema.yaml` (resolved from `config.schema`).
-    Schema,
-    /// `views.yaml` (resolved from `config.paths.views`).
-    Views,
-    /// `resources.yaml` (resolved from `config.paths.resources`).
-    Resources,
-    /// A template file under `config.paths.templates`.
-    Template,
+    /// A file of one of the project's other paths, named by the config
+    /// key it came from: the schema, the views, a template, …
+    Definition(PathRole),
 }
 
 // ── Who refers to it ─────────────────────────────────────────────────
@@ -259,33 +253,32 @@ fn rewrite_link_fields(
 
 // ── Where the id is only mentioned ───────────────────────────────────
 
-/// The project files a textual scan reads besides the items.
+/// The project files a textual scan reads besides the items: every
+/// workdown path but the items directory, resolved against the project
+/// root.
 pub(crate) struct ProjectTextFiles {
-    config_yaml_path: PathBuf,
-    schema_path: PathBuf,
-    views_path: PathBuf,
-    resources_path: PathBuf,
-    templates_directory: PathBuf,
+    paths: Vec<(PathRole, PathBuf)>,
 }
 
 impl ProjectTextFiles {
-    pub(crate) fn resolve(config: &Config, project_root: &Path) -> Self {
+    /// `config_path` is where `config` was read from: the config file
+    /// is one of the files a mention can sit in.
+    pub(crate) fn resolve(config: &Config, project_root: &Path, config_path: &Path) -> Self {
         Self {
-            // Convention: `.workdown/config.yaml` is the standard
-            // location. A non-default `--config` flag would miss this
-            // scan, which is acceptable for a warn-only feature.
-            config_yaml_path: project_root.join(".workdown").join("config.yaml"),
-            schema_path: project_root.join(&config.schema),
-            views_path: project_root.join(&config.paths.views),
-            resources_path: project_root.join(&config.paths.resources),
-            templates_directory: project_root.join(&config.paths.templates),
+            paths: config
+                .workdown_paths(config_path)
+                .into_iter()
+                .filter(|workdown_path| !workdown_path.role.is_work_item())
+                .map(|workdown_path| (workdown_path.role, project_root.join(workdown_path.path)))
+                .collect(),
         }
     }
 }
 
 /// Every mention of `id` outside typed link fields, one per file and
 /// line: item bodies (the item's own included), items that failed to
-/// parse, the project's YAML files and the templates.
+/// parse, and the project's other files. A path that is a directory
+/// (the templates) has the files directly inside it scanned.
 pub(crate) fn scan_textual_matches(
     store: &Store,
     files: &ProjectTextFiles,
@@ -297,30 +290,26 @@ pub(crate) fn scan_textual_matches(
     };
 
     for item in store.all_items() {
-        scan.text(&item.body, &item.source_path, TextualMatchKind::ItemBody);
+        scan.text(&item.body, &item.source_path, MentionPlace::ItemBody);
     }
 
     // Items that failed to parse: the load diagnostics carry the paths.
     for diagnostic in store.diagnostics() {
         if let Some(path) = path_for_parse_diagnostic(diagnostic) {
-            scan.file(&path, TextualMatchKind::UnparseableItem);
+            scan.file(&path, MentionPlace::UnparseableItem);
         }
     }
 
-    scan.file(&files.config_yaml_path, TextualMatchKind::Config);
-    scan.file(&files.schema_path, TextualMatchKind::Schema);
-    scan.file(&files.views_path, TextualMatchKind::Views);
-    scan.file(&files.resources_path, TextualMatchKind::Resources);
-
-    if let Ok(entries) = std::fs::read_dir(&files.templates_directory) {
-        let mut template_paths: Vec<PathBuf> = entries
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().and_then(|extension| extension.to_str()) == Some("md"))
-            .collect();
-        template_paths.sort();
-        for path in template_paths {
-            scan.file(&path, TextualMatchKind::Template);
+    for (role, path) in &files.paths {
+        let place = MentionPlace::Definition(*role);
+        let Ok(entries) = std::fs::read_dir(path) else {
+            scan.file(path, place);
+            continue;
+        };
+        let mut paths_inside: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+        paths_inside.sort();
+        for path_inside in paths_inside {
+            scan.file(&path_inside, place);
         }
     }
 
@@ -333,24 +322,25 @@ struct TextualScan<'id> {
 }
 
 impl TextualScan<'_> {
-    /// Read `path` and scan it. Silent on I/O errors: a missing
-    /// optional file (a project without templates) is not a failure.
-    fn file(&mut self, path: &Path, kind: TextualMatchKind) {
+    /// Read `path` and scan it. Silent when it cannot be read as text:
+    /// a missing optional file (a project without templates) is not a
+    /// failure, and neither is a subdirectory or a binary file.
+    fn file(&mut self, path: &Path, place: MentionPlace) {
         if let Ok(content) = std::fs::read_to_string(path) {
-            self.text(&content, path, kind);
+            self.text(&content, path, place);
         }
     }
 
     /// One match per line. A line naming the id twice is still one
     /// entry: the line is enough to find the mention by eye.
-    fn text(&mut self, text: &str, path: &Path, kind: TextualMatchKind) {
+    fn text(&mut self, text: &str, path: &Path, place: MentionPlace) {
         for (zero_based_index, line) in text.lines().enumerate() {
             if line_contains_id(line, self.id.as_str()) {
                 self.matches.push(TextualMatch {
                     id: self.id.clone(),
                     path: path.to_path_buf(),
                     line: zero_based_index + 1,
-                    kind,
+                    place,
                 });
             }
         }
