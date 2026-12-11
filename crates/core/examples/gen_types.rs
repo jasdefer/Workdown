@@ -51,10 +51,12 @@ use workdown_core::model::views::{Aggregate, Bucket, DisplayConfig, ViewSummary,
 use workdown_core::model::WorkItemId;
 use workdown_core::mutation_data::{
     CreateField, CreateItem, CreateItemResult, CreateView, DefaultWrite, FieldDefinitionWrite,
-    FieldMutation, FieldMutationResult, FieldPreview, FieldUsage, PreviewField, PreviewRule,
-    ReorderFields, RuleDefinitionWrite, RulePreview, SchemaMutationResult, UpdateView,
-    ViewDefinition, ViewMutationResult,
+    FieldMutation, FieldMutationResult, FieldPreview, FieldUsage, ItemDeletion, ItemMention,
+    PreviewField, PreviewRule, ReorderFields, RuleDefinitionWrite, RulePreview,
+    SchemaMutationResult, UpdateView, ViewDefinition, ViewMutationResult,
 };
+use workdown_core::operations::delete::FieldReferences;
+use workdown_core::operations::references::TextualMatchKind;
 use workdown_core::project_data::ProjectIdentity;
 use workdown_core::query::clause::{Clause, Condition};
 use workdown_core::query::types::{Operator, SortDirection, SortSpec};
@@ -241,6 +243,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     exports.add::<FieldMutationResult>();
     exports.add::<CreateItem>();
     exports.add::<CreateItemResult>();
+    exports.add::<ItemDeletion>();
+    exports.add::<ItemMention>();
+    exports.add::<FieldReferences>();
+    exports.add::<TextualMatchKind>();
 
     // View-write contracts (POST /api/views, PATCH /api/views/:id).
     exports.add::<CreateView>();

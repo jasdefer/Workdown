@@ -16,6 +16,7 @@
 //! agnostic — so no JSON→YAML conversion step is needed.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +25,8 @@ use crate::model::schema::{AggregateConfig, FieldType, Generator, Severity};
 use crate::model::views::View;
 use crate::model::WorkItemId;
 use crate::operations::add::AddOutcome;
+use crate::operations::delete::{DeleteOutcome, FieldReferences};
+use crate::operations::references::TextualMatchKind;
 use crate::operations::schema_write::SchemaWriteOutcome;
 use crate::operations::set::{BooleanMode, CollectionMode, SetOperation, SetOutcome};
 use crate::operations::view_write::ViewWriteOutcome;
@@ -151,6 +154,69 @@ impl CreateItemResult {
     pub fn from_outcome(outcome: &AddOutcome) -> Self {
         Self {
             id: outcome.id.clone(),
+            mutation_caused_warning: outcome.mutation_caused_warning,
+        }
+    }
+}
+
+/// What deleting an item does: the answer of `DELETE /api/items/:id`,
+/// and of `GET /api/items/:id/deletion`, which asks the same question
+/// without touching a file so a dialog can show it before confirming.
+/// Both take the same choices, so what the dialog shows is what the
+/// deletion does.
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+pub struct ItemDeletion {
+    /// The item the request named.
+    pub id: WorkItemId,
+    /// Every item deleted: the named one last, before it the items the
+    /// cascade added.
+    pub deleted: Vec<WorkItemId>,
+    /// Per link field, the remaining items pointing at a deleted one.
+    /// Fields nobody points through are left out.
+    pub references: Vec<FieldReferences>,
+    /// Whether those references stay in place, as broken links.
+    pub references_kept: bool,
+    /// Where a deleted id is mentioned outside link fields, in files
+    /// that remain. Never rewritten.
+    pub mentions: Vec<ItemMention>,
+    /// `true` when the deletion introduced a diagnostic. Always `false`
+    /// for the question that deletes nothing.
+    pub mutation_caused_warning: bool,
+}
+
+/// One line that names a deleted item outside a link field.
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+pub struct ItemMention {
+    /// The deleted item the line names.
+    pub id: WorkItemId,
+    /// The file, relative to the project root, with forward slashes.
+    pub path: String,
+    pub line: usize,
+    pub kind: TextualMatchKind,
+}
+
+impl ItemDeletion {
+    pub fn from_outcome(outcome: &DeleteOutcome, project_root: &Path) -> Self {
+        Self {
+            id: outcome.id.clone(),
+            deleted: outcome.deleted.iter().map(|item| item.id.clone()).collect(),
+            references: outcome.references.clone(),
+            references_kept: outcome.references_kept,
+            mentions: outcome
+                .textual_matches
+                .iter()
+                .map(|textual_match| ItemMention {
+                    id: textual_match.id.clone(),
+                    path: textual_match
+                        .path
+                        .strip_prefix(project_root)
+                        .unwrap_or(&textual_match.path)
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                    line: textual_match.line,
+                    kind: textual_match.kind,
+                })
+                .collect(),
             mutation_caused_warning: outcome.mutation_caused_warning,
         }
     }
