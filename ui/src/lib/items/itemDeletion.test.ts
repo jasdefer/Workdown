@@ -108,8 +108,6 @@ describe('mentionPlace', () => {
 
 	it('tells a description from an item that does not parse', () => {
 		expect(mentionPlace({ ...mention, role: 'items' })).toBe('description');
-		expect(mentionPlace({ ...mention, role: 'items', unparseable: true })).toBe(
-			'unreadable item'
-		);
+		expect(mentionPlace({ ...mention, role: 'items', unparseable: true })).toBe('unreadable item');
 	});
 });

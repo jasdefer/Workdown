@@ -1,4 +1,5 @@
 pub mod add;
+pub(crate) mod baseline;
 pub mod body;
 pub mod delete;
 pub mod diagnostics;

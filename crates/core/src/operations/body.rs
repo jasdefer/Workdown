@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use crate::model::config::Config;
 use crate::model::diagnostic::Diagnostic;
 use crate::model::WorkItemId;
+use crate::operations::baseline::MutationBaseline;
 use crate::operations::frontmatter_io::write_file_atomically;
 use crate::parser;
 use crate::parser::schema::SchemaLoadError;
@@ -91,14 +92,10 @@ pub fn run_body_replace(
     let schema_path = project_root.join(&config.schema);
     let schema = parser::schema::load_schema(&schema_path)?;
 
-    let items_path = project_root.join(&config.paths.work_items);
-    // A missing or malformed resources.yaml degrades to empty resources
-    // here — `workdown validate` owns reporting it.
-    let (resources, _) =
-        crate::resources_check::load_and_check(&project_root.join(&config.paths.resources));
-    let store = crate::store::Store::load_with_resources(&items_path, &schema, &resources)?;
+    let baseline = MutationBaseline::load(config, project_root, schema)?;
 
-    let work_item = store
+    let work_item = baseline
+        .store
         .get(id.as_str())
         .ok_or_else(|| BodyError::UnknownItem { id: id.to_string() })?;
     let file_path = work_item.source_path.clone();
@@ -130,19 +127,15 @@ pub fn run_body_replace(
         }
     })?;
 
-    // Reload and surface every diagnostic. Body content cannot itself
-    // introduce a new warning (rules and schema only look at frontmatter),
-    // so there is no pre/post diff — the post-write snapshot is what the
-    // user sees.
-    let reloaded = crate::store::Store::load_with_resources(&items_path, &schema, &resources)?;
-    let mut post_diagnostics: Vec<Diagnostic> = reloaded.diagnostics().to_vec();
-    post_diagnostics.extend(crate::rules::evaluate(&reloaded, &schema));
+    // Body content cannot itself introduce a warning (rules and schema
+    // only look at frontmatter), so only the reloaded list is reported.
+    let after = baseline.reload()?;
 
     Ok(BodyOutcome {
         path: file_path,
         previous_body,
         new_body: normalised_new_body,
-        warnings: post_diagnostics,
+        warnings: after.warnings,
     })
 }
 

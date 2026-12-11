@@ -24,9 +24,9 @@ use std::path::{Path, PathBuf};
 
 use crate::model::config::Config;
 use crate::model::diagnostic::Diagnostic;
-use crate::model::resources::Resources;
-use crate::model::schema::{FieldType, Schema};
+use crate::model::schema::FieldType;
 use crate::model::WorkItemId;
+use crate::operations::baseline::MutationBaseline;
 use crate::operations::frontmatter_io::{write_file_atomically, FrontmatterRewriteError};
 use crate::operations::references::{
     link_field_names, referrers, scan_textual_matches, stage_link_rewrite, ProjectTextFiles,
@@ -178,15 +178,11 @@ pub fn run_delete(
 // ── Phase 1: preflight ───────────────────────────────────────────────
 
 struct DeleteContext {
-    schema: Schema,
-    resources: Resources,
-    items_path: PathBuf,
+    baseline: MutationBaseline,
     text_files: ProjectTextFiles,
     id: WorkItemId,
     /// The ids to delete, the requested one included.
     doomed: HashSet<WorkItemId>,
-    pre_diagnostics: Vec<Diagnostic>,
-    store: Store,
 }
 
 fn preflight(
@@ -213,31 +209,20 @@ fn preflight(
         }
     }
 
-    let items_path = project_root.join(&config.paths.work_items);
-    // A missing or malformed resources.yaml degrades to empty resources
-    // here; `workdown validate` owns reporting it.
-    let (resources, _) =
-        crate::resources_check::load_and_check(&project_root.join(&config.paths.resources));
-    let store = Store::load_with_resources(&items_path, &schema, &resources)?;
+    let baseline = MutationBaseline::load(config, project_root, schema)?;
+    let store = &baseline.store;
 
     if store.get(id.as_str()).is_none() {
         return Err(DeleteError::UnknownItem { id: id.to_string() });
     }
 
-    let mut pre_diagnostics: Vec<Diagnostic> = store.diagnostics().to_vec();
-    pre_diagnostics.extend(crate::rules::evaluate(&store, &schema));
-
-    let doomed = cascade(&store, id, &options.cascade_fields);
+    let doomed = cascade(store, id, &options.cascade_fields);
 
     Ok(DeleteContext {
         text_files: ProjectTextFiles::resolve(config, project_root, config_path),
-        schema,
-        resources,
-        items_path,
         id: id.clone(),
         doomed,
-        pre_diagnostics,
-        store,
+        baseline,
     })
 }
 
@@ -286,6 +271,7 @@ fn compute_plan(
         .map(|id| DeletedItem {
             id: id.clone(),
             path: context
+                .baseline
                 .store
                 .get(id.as_str())
                 .expect("a deleted id came from the store")
@@ -294,11 +280,16 @@ fn compute_plan(
         })
         .collect();
 
-    let references = link_field_names(&context.schema)
+    let references = link_field_names(&context.baseline.schema)
         .filter_map(|field| {
             let mut pointing: Vec<WorkItemId> = doomed
                 .iter()
-                .flat_map(|target| context.store.referring_items(target.as_str(), field))
+                .flat_map(|target| {
+                    context
+                        .baseline
+                        .store
+                        .referring_items(target.as_str(), field)
+                })
                 .map(|item| item.id.clone())
                 .filter(|id| *id != context.id)
                 .collect();
@@ -316,12 +307,12 @@ fn compute_plan(
 
     let mut referrer_writes = Vec::new();
     if !options.keep_references {
-        for item in referrers(&context.store, &context.schema, doomed) {
+        for item in referrers(&context.baseline.store, &context.baseline.schema, doomed) {
             referrer_writes.push(stage_link_rewrite(
                 &item.id,
                 &item.source_path,
                 item.source_path.clone(),
-                &context.schema,
+                &context.baseline.schema,
                 /* drop_id_key = */ false,
                 |target| {
                     if doomed.contains(target) {
@@ -339,7 +330,9 @@ fn compute_plan(
     let removed_paths: HashSet<&Path> = removals.iter().map(|item| item.path.as_path()).collect();
     let textual_matches = removals
         .iter()
-        .flat_map(|item| scan_textual_matches(&context.store, &context.text_files, &item.id))
+        .flat_map(|item| {
+            scan_textual_matches(&context.baseline.store, &context.text_files, &item.id)
+        })
         .filter(|textual_match| !removed_paths.contains(textual_match.path.as_path()))
         .collect();
 
@@ -394,16 +387,9 @@ fn execute_plan(
             removed.push(item.path.clone());
         }
 
-        // Reload and diff. Pre-existing warnings remain visible in
-        // `warnings`; `mutation_caused_warning` only flags new ones.
-        let reloaded =
-            Store::load_with_resources(&context.items_path, &context.schema, &context.resources)?;
-        warnings = reloaded.diagnostics().to_vec();
-        warnings.extend(crate::rules::evaluate(&reloaded, &context.schema));
-        mutation_caused_warning = crate::operations::diagnostics::introduced_by_mutation(
-            &context.pre_diagnostics,
-            &warnings,
-        );
+        let after = context.baseline.reload()?;
+        warnings = after.warnings;
+        mutation_caused_warning = after.mutation_caused_warning;
     }
 
     Ok(DeleteOutcome {

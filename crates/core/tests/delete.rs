@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 use workdown_core::model::config::Config;
+use workdown_core::model::config::PathRole;
 use workdown_core::model::WorkItemId;
 use workdown_core::operations::delete::{run_delete, DeleteError, DeleteOptions, DeleteOutcome};
-use workdown_core::model::config::PathRole;
 use workdown_core::operations::references::MentionPlace;
 use workdown_core::parser::config::load_config;
 

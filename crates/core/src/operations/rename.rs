@@ -17,10 +17,9 @@ use std::path::{Path, PathBuf};
 
 use crate::model::config::Config;
 use crate::model::diagnostic::Diagnostic;
-use crate::model::resources::Resources;
-use crate::model::schema::Schema;
 use crate::model::work_item::is_valid_id;
 use crate::model::WorkItemId;
+use crate::operations::baseline::MutationBaseline;
 use crate::operations::frontmatter_io::{write_file_atomically, FrontmatterRewriteError};
 use crate::operations::references::{
     referrers, scan_textual_matches, stage_link_rewrite, ProjectTextFiles, RewrittenFile,
@@ -28,7 +27,6 @@ use crate::operations::references::{
 };
 use crate::parser;
 use crate::parser::schema::SchemaLoadError;
-use crate::store::Store;
 
 // ── Public types ─────────────────────────────────────────────────────
 
@@ -177,12 +175,7 @@ pub fn run_rename(
 /// Owns what it needs (paths, schema, store snapshot) so downstream
 /// phases don't re-borrow the config or re-load the store.
 struct RenameContext {
-    schema: Schema,
-    /// Resources feed `$constants.<name>` in compute expressions —
-    /// loaded once so the pre- and post-write snapshots derive the same
-    /// values.
-    resources: Resources,
-    items_path: PathBuf,
+    baseline: MutationBaseline,
     text_files: ProjectTextFiles,
     old_id: WorkItemId,
     new_id: WorkItemId,
@@ -192,10 +185,6 @@ struct RenameContext {
     /// path. Renamed item is intentionally excluded — handled
     /// separately.
     referrers: Vec<(WorkItemId, PathBuf)>,
-    /// Pre-write `Store::load` + `rules::evaluate` snapshot. Diffed
-    /// against the post-write snapshot to drive `mutation_caused_warning`.
-    pre_diagnostics: Vec<Diagnostic>,
-    store: Store,
 }
 
 fn preflight(
@@ -220,12 +209,8 @@ fn preflight(
     let schema_path = project_root.join(&config.schema);
     let schema = parser::schema::load_schema(&schema_path)?;
 
-    let items_path = project_root.join(&config.paths.work_items);
-    let resources_path = project_root.join(&config.paths.resources);
-    // A missing or malformed resources.yaml degrades to empty resources
-    // here — `workdown validate` owns reporting it.
-    let (resources, _) = crate::resources_check::load_and_check(&resources_path);
-    let store = Store::load_with_resources(&items_path, &schema, &resources)?;
+    let baseline = MutationBaseline::load(config, project_root, schema)?;
+    let store = &baseline.store;
 
     let renamed_item = store
         .get(old_id.as_str())
@@ -240,7 +225,7 @@ fn preflight(
         });
     }
 
-    let new_path = items_path.join(format!("{new_id}.md"));
+    let new_path = baseline.items_path.join(format!("{new_id}.md"));
 
     // Catch on-disk shadow files (e.g. an unparseable `.md` at the
     // target path that didn't make it into the store) and any
@@ -254,28 +239,20 @@ fn preflight(
         return Err(RenameError::FileAlreadyExists { path: new_path });
     }
 
-    // Snapshot pre-write diagnostics for the post-write diff.
-    let mut pre_diagnostics: Vec<Diagnostic> = store.diagnostics().to_vec();
-    pre_diagnostics.extend(crate::rules::evaluate(&store, &schema));
-
     let renamed: HashSet<WorkItemId> = HashSet::from([old_id.clone()]);
-    let referrers = referrers(&store, &schema, &renamed)
+    let referrers = referrers(store, &baseline.schema, &renamed)
         .into_iter()
         .map(|item| (item.id.clone(), item.source_path.clone()))
         .collect();
 
     Ok(RenameContext {
         text_files: ProjectTextFiles::resolve(config, project_root, config_path),
-        schema,
-        resources,
-        items_path,
         old_id: old_id.clone(),
         new_id: new_id.clone(),
         old_path,
         new_path,
         referrers,
-        pre_diagnostics,
-        store,
+        baseline,
     })
 }
 
@@ -325,7 +302,7 @@ fn compute_plan(context: &RenameContext) -> Result<RenamePlan, RenameError> {
                 id,
                 path,
                 path.clone(),
-                &context.schema,
+                &context.baseline.schema,
                 /* drop_id_key = */ false,
                 replace_old_id,
             )
@@ -340,14 +317,17 @@ fn compute_plan(context: &RenameContext) -> Result<RenamePlan, RenameError> {
         &context.old_id,
         &context.old_path,
         context.new_path.clone(),
-        &context.schema,
+        &context.baseline.schema,
         /* drop_id_key = */ true,
         replace_old_id,
     )
     .map_err(staging_error)?;
 
-    let textual_matches =
-        scan_textual_matches(&context.store, &context.text_files, &context.old_id);
+    let textual_matches = scan_textual_matches(
+        &context.baseline.store,
+        &context.text_files,
+        &context.old_id,
+    );
 
     Ok(RenamePlan {
         referrer_writes,
@@ -434,17 +414,7 @@ fn execute_plan(
 
     let rewritten_files = plan.rewritten_files();
 
-    // Reload and diff. Pre-existing warnings remain visible in
-    // `warnings`; `mutation_caused_warning` only flags new ones.
-    let reloaded =
-        Store::load_with_resources(&context.items_path, &context.schema, &context.resources)?;
-    let mut post_diagnostics: Vec<Diagnostic> = reloaded.diagnostics().to_vec();
-    post_diagnostics.extend(crate::rules::evaluate(&reloaded, &context.schema));
-
-    let mutation_caused_warning = crate::operations::diagnostics::introduced_by_mutation(
-        &context.pre_diagnostics,
-        &post_diagnostics,
-    );
+    let after = context.baseline.reload()?;
 
     Ok(RenameOutcome {
         old_id: context.old_id,
@@ -453,8 +423,8 @@ fn execute_plan(
         new_path: context.new_path,
         rewritten_files,
         textual_matches: plan.textual_matches,
-        warnings: post_diagnostics,
-        mutation_caused_warning,
+        warnings: after.warnings,
+        mutation_caused_warning: after.mutation_caused_warning,
         dry_run: false,
     })
 }

@@ -52,8 +52,9 @@ use workdown_core::model::WorkItemId;
 use workdown_core::mutation_data::{
     CreateField, CreateItem, CreateItemResult, CreateView, DefaultWrite, FieldDefinitionWrite,
     FieldMutation, FieldMutationResult, FieldPreview, FieldUsage, ItemDeletion,
-    ItemDeletionReferences, ItemMention, PreviewField, PreviewRule, ReorderFields, RuleDefinitionWrite, RulePreview,
-    SchemaMutationResult, UpdateView, ViewDefinition, ViewMutationResult,
+    ItemDeletionReferences, ItemMention, PreviewField, PreviewRule, ReorderFields,
+    RuleDefinitionWrite, RulePreview, SchemaMutationResult, UpdateView, ViewDefinition,
+    ViewMutationResult,
 };
 use workdown_core::project_data::ProjectIdentity;
 use workdown_core::query::clause::{Clause, Condition};

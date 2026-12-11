@@ -194,7 +194,6 @@
 					</ul>
 				</details>
 			{/if}
-
 		{/if}
 
 		<p class="muted">There is no undo here. A deleted file comes back only from version control.</p>
