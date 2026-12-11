@@ -24,7 +24,6 @@ Cards grouped into columns by `status`.
 - [The slots every view kind takes are listed thirteen times in views.schema.json](../workdown-items/views-schema-shared-slots.md)
 
 ## in_progress
-- [Delete a work item from the CLI and the web UI](../workdown-items/item-delete.md)
 - [Miscellaneous improvements](../workdown-items/misc-work.md)
 - [Derived field expressions](../workdown-items/schema-expressions.md)
 
@@ -92,6 +91,7 @@ Cards grouped into columns by `status`.
 - [Clicking an item in the graph view does not open it](../workdown-items/graph-item-open.md)
 - [Optional --install-hooks for pre-commit render](../workdown-items/init-install-hooks.md)
 - [Links to other work items do not work in the item detail](../workdown-items/item-body-links-dead.md)
+- [Delete a work item from the CLI and the web UI](../workdown-items/item-delete.md)
 - [Let the reader hide optional fields in the item detail](../workdown-items/item-detail-hide-optional-fields.md)
 - [Let the item detail open at the side again for quick browsing](../workdown-items/item-detail-side-placement.md)
 - [Item mutations](../workdown-items/item-mutations.md)

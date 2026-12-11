@@ -1,6 +1,6 @@
 ---
 title: Delete a work item from the CLI and the web UI
-status: in_progress
+status: done
 parent: misc-work
 tags: [cli, web-ui, feature-request]
 ---
