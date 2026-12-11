@@ -25,7 +25,7 @@ use crate::model::schema::{AggregateConfig, FieldType, Generator, Severity};
 use crate::model::views::View;
 use crate::model::WorkItemId;
 use crate::operations::add::AddOutcome;
-use crate::operations::delete::{DeleteOutcome, FieldReferences};
+use crate::operations::delete::DeleteOutcome;
 use crate::operations::references::TextualMatchKind;
 use crate::operations::schema_write::SchemaWriteOutcome;
 use crate::operations::set::{BooleanMode, CollectionMode, SetOperation, SetOutcome};
@@ -171,10 +171,11 @@ pub struct ItemDeletion {
     /// Every item deleted: the named one last, before it the items the
     /// cascade added.
     pub deleted: Vec<WorkItemId>,
-    /// Per link field, the remaining items pointing at a deleted one.
-    /// Fields nobody points through are left out.
-    pub references: Vec<FieldReferences>,
-    /// Whether those references stay in place, as broken links.
+    /// Per link field, in schema order, the items pointing at a deleted
+    /// one through it. Fields nobody points through are left out.
+    pub references: Vec<ItemDeletionReferences>,
+    /// Whether the references of the remaining items stay in place, as
+    /// broken links.
     pub references_kept: bool,
     /// Where a deleted id is mentioned outside link fields, in files
     /// that remain. Never rewritten.
@@ -182,6 +183,19 @@ pub struct ItemDeletion {
     /// `true` when the deletion introduced a diagnostic. Always `false`
     /// for the question that deletes nothing.
     pub mutation_caused_warning: bool,
+}
+
+/// The items pointing at a deleted one through one link field. A
+/// dialog draws one row from it, whatever the choices are: an item
+/// moves from `remaining` to `deleted` when the cascade reaches it and
+/// stays in the row.
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+pub struct ItemDeletionReferences {
+    pub field: String,
+    /// Items that stay and lose the reference, or keep it broken.
+    pub remaining: Vec<WorkItemId>,
+    /// Items that are deleted too. The named item is never listed.
+    pub deleted: Vec<WorkItemId>,
 }
 
 /// One line that names a deleted item outside a link field.
@@ -200,7 +214,15 @@ impl ItemDeletion {
         Self {
             id: outcome.id.clone(),
             deleted: outcome.deleted.iter().map(|item| item.id.clone()).collect(),
-            references: outcome.references.clone(),
+            references: outcome
+                .references
+                .iter()
+                .map(|references| ItemDeletionReferences {
+                    field: references.field.clone(),
+                    remaining: references.remaining.clone(),
+                    deleted: references.deleted.clone(),
+                })
+                .collect(),
             references_kept: outcome.references_kept,
             mentions: outcome
                 .textual_matches

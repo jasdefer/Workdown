@@ -63,10 +63,10 @@ pub struct DeleteOutcome {
     pub id: WorkItemId,
     /// Every deleted item, the requested one last.
     pub deleted: Vec<DeletedItem>,
-    /// Per link field, the remaining items that point at a deleted one,
-    /// in schema order. Fields nobody points through are left out.
+    /// Per link field, the items that point at a deleted one through
+    /// it, in schema order. Fields nobody points through are left out.
     pub references: Vec<FieldReferences>,
-    /// Whether those references were left in place.
+    /// Whether the references of the remaining items were left in place.
     pub references_kept: bool,
     /// The files whose references were removed. Empty when kept.
     pub rewritten_files: Vec<RewrittenFile>,
@@ -85,12 +85,18 @@ pub struct DeletedItem {
     pub path: PathBuf,
 }
 
-/// The remaining items pointing at a deleted one through one field.
-#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
+/// The items pointing at a deleted one through one link field: the
+/// ones that stay, and the ones that are deleted with it. The item the
+/// caller asked to delete is in neither list.
+#[derive(Debug, Clone)]
 pub struct FieldReferences {
     pub field: String,
-    /// Sorted by id.
-    pub referrers: Vec<WorkItemId>,
+    /// Items that stay. They lose the reference, or keep it as a
+    /// broken link. Sorted by id.
+    pub remaining: Vec<WorkItemId>,
+    /// Items that are deleted too, whichever cascade field brought
+    /// them into the set. Sorted by id.
+    pub deleted: Vec<WorkItemId>,
 }
 
 /// Errors returned by [`run_delete`].
@@ -286,17 +292,20 @@ fn compute_plan(
 
     let references = link_field_names(&context.schema)
         .filter_map(|field| {
-            let mut referrers: Vec<WorkItemId> = doomed
+            let mut pointing: Vec<WorkItemId> = doomed
                 .iter()
                 .flat_map(|target| context.store.referring_items(target.as_str(), field))
-                .filter(|item| !doomed.contains(&item.id))
                 .map(|item| item.id.clone())
+                .filter(|id| *id != context.id)
                 .collect();
-            referrers.sort_by(|left, right| left.as_str().cmp(right.as_str()));
-            referrers.dedup();
-            (!referrers.is_empty()).then(|| FieldReferences {
+            pointing.sort_by(|left, right| left.as_str().cmp(right.as_str()));
+            pointing.dedup();
+            let (deleted, remaining): (Vec<WorkItemId>, Vec<WorkItemId>) =
+                pointing.into_iter().partition(|id| doomed.contains(id));
+            (!remaining.is_empty() || !deleted.is_empty()).then(|| FieldReferences {
                 field: field.clone(),
-                referrers,
+                remaining,
+                deleted,
             })
         })
         .collect();

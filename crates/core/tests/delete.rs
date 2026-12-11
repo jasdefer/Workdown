@@ -137,6 +137,24 @@ fn cascade_over_a_field_that_is_no_link_errors() {
 
 // ── One item ─────────────────────────────────────────────────────────
 
+/// Per field: the remaining referrers, then the ones deleted along.
+fn references(outcome: &DeleteOutcome) -> Vec<(&str, Vec<&str>, Vec<&str>)> {
+    fn ids(ids: &[WorkItemId]) -> Vec<&str> {
+        ids.iter().map(WorkItemId::as_str).collect()
+    }
+    outcome
+        .references
+        .iter()
+        .map(|references| {
+            (
+                references.field.as_str(),
+                ids(&references.remaining),
+                ids(&references.deleted),
+            )
+        })
+        .collect()
+}
+
 #[test]
 fn removes_the_file_of_an_item_nobody_points_at() {
     let (_directory, root, config) = setup_project();
@@ -172,25 +190,11 @@ fn removes_references_from_the_items_that_remain() {
     assert!(read_item(&root, "form").contains("depends_on:\n- store\n"));
     assert!(read_item(&root, "only").contains("depends_on: []"));
 
-    let references: Vec<(&str, Vec<&str>)> = outcome
-        .references
-        .iter()
-        .map(|references| {
-            (
-                references.field.as_str(),
-                references
-                    .referrers
-                    .iter()
-                    .map(WorkItemId::as_str)
-                    .collect(),
-            )
-        })
-        .collect();
     assert_eq!(
-        references,
+        references(&outcome),
         [
-            ("parent", vec!["child"]),
-            ("depends_on", vec!["form", "only"])
+            ("parent", vec!["child"], vec![]),
+            ("depends_on", vec!["form", "only"], vec![])
         ]
     );
     assert!(!outcome.references_kept);
@@ -284,8 +288,14 @@ fn cascade_deletes_everything_below_and_cleans_up_around_it() {
     // The requested item goes last, so an interrupted run can be repeated.
     assert_eq!(deleted_ids(&outcome), ["story", "task", "epic"]);
     assert!(read_item(&root, "watcher").contains("depends_on:\n- sibling-epic\n"));
-    assert_eq!(outcome.references.len(), 1);
-    assert_eq!(outcome.references[0].field, "depends_on");
+    // Per field: who stays and loses the reference, who goes along.
+    assert_eq!(
+        references(&outcome),
+        [
+            ("parent", vec![], vec!["story", "task"]),
+            ("depends_on", vec!["watcher"], vec![])
+        ]
+    );
     assert!(!outcome.mutation_caused_warning);
 }
 

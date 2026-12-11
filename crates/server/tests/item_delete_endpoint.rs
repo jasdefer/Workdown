@@ -119,7 +119,7 @@ async fn delete_answers_200_with_what_it_did() {
         json!({
             "id": "epic",
             "deleted": ["epic"],
-            "references": [{ "field": "parent", "referrers": ["task-a"] }],
+            "references": [{ "field": "parent", "remaining": ["task-a"], "deleted": [] }],
             "references_kept": false,
             "mentions": [{
                 "id": "epic",

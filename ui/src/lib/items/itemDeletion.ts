@@ -39,88 +39,41 @@ export function withCascade(
 	return { ...choices, cascade: enabled ? [...others, field] : others };
 }
 
-/**
- * The items last seen pointing through each link field while that
- * field was not cascaded. Once the reader cascades through a field its
- * referrers are all deleted and the server no longer lists them; the
- * dialog keeps naming them from here, so the row reads the same under
- * either answer.
- */
-export type SeenReferrers = Readonly<Record<string, readonly string[]>>;
-
-/** `seen`, brought up to date with a new answer. */
-export function rememberReferrers(
-	seen: SeenReferrers,
-	deletion: ItemDeletion,
-	choices: DeletionChoices
-): SeenReferrers {
-	// Only a cascaded field keeps what was known; every other field is
-	// what the answer says, which is nothing for a field it leaves out.
-	const next: Record<string, readonly string[]> = Object.fromEntries(
-		Object.entries(seen).filter(([field]) => choices.cascade.includes(field))
-	);
-	for (const references of deletion.references) {
-		if (!choices.cascade.includes(references.field)) {
-			next[references.field] = references.referrers;
-		}
-	}
-	return next;
-}
-
 /** One link field's row in the dialog. */
 export interface CascadeRow {
 	field: string;
 	/** Whether the reader chose to delete along through this field. */
 	cascaded: boolean;
-	/** The items pointing through the field, deleted along or not. */
-	referrers: readonly string[];
+	/** The items pointing through the field that stay. */
+	remaining: readonly string[];
+	/** The ones deleted along, through this field or another. */
+	deleted: readonly string[];
 }
 
 /**
- * The rows the dialog shows, in the order of `linkFields` (schema
- * order): every link field somebody points through. A row stays, with
- * the same names, when the reader cascades through its field.
+ * The rows the dialog shows: every link field somebody points through,
+ * in the answer's order (schema order). The answer lists an item under
+ * its field whether it stays or is deleted along, so a row and its
+ * names stay when the reader cascades through the field.
  */
-export function cascadeRows(
-	linkFields: readonly string[],
-	seen: SeenReferrers,
-	choices: DeletionChoices
-): CascadeRow[] {
-	return linkFields.flatMap((field) => {
-		const referrers = seen[field] ?? [];
-		return referrers.length > 0
-			? [{ field, cascaded: choices.cascade.includes(field), referrers }]
-			: [];
-	});
+export function cascadeRows(deletion: ItemDeletion, choices: DeletionChoices): CascadeRow[] {
+	return deletion.references.map((references) => ({
+		field: references.field,
+		cascaded: choices.cascade.includes(references.field),
+		remaining: references.remaining,
+		deleted: references.deleted
+	}));
 }
 
 /** Whether any remaining item points at a deleted one. */
 export function hasReferences(deletion: ItemDeletion): boolean {
-	return deletion.references.length > 0;
-}
-
-/**
- * The items deleted along that no row names: what sits below the items
- * the rows list. The rows already name the ones pointing here directly.
- */
-export function deletedBelow(deletion: ItemDeletion, rows: readonly CascadeRow[]): string[] {
-	const named = new Set(rows.flatMap((row) => (row.cascaded ? row.referrers : [])));
-	return deletion.deleted.filter((id) => id !== deletion.id && !named.has(id));
+	return deletion.references.some((references) => references.remaining.length > 0);
 }
 
 /** The confirm button: it carries the number once it is more than one. */
 export function confirmLabel(deletion: ItemDeletion | null): string {
 	const count = deletion?.deleted.length ?? 1;
 	return count === 1 ? 'Delete item' : `Delete ${pluralize(count, 'item')}`;
-}
-
-/**
- * Why the deletion cannot go ahead while the timer runs, or `null`.
- * The server refuses the same case; this says so before the click.
- */
-export function timerBlock(deletion: ItemDeletion, runningItemId: string | null): string | null {
-	if (runningItemId === null || !deletion.deleted.includes(runningItemId)) return null;
-	return `The timer is running on '${runningItemId}'. Stop it before deleting the item.`;
 }
 
 const MENTION_PLACES: Record<TextualMatchKind, string> = {

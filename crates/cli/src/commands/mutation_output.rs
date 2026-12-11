@@ -249,7 +249,7 @@ pub fn render_delete_outcome(outcome: &DeleteOutcome) -> ExitCode {
 
     if outcome.references_kept {
         for references in &outcome.references {
-            for referrer in &references.referrers {
+            for referrer in &references.remaining {
                 output::warning(&format!(
                     "  {referrer}: {field} still points at a deleted item",
                     field = references.field,

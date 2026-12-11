@@ -8,9 +8,11 @@
 
   It shows what the server says the deletion would do
   (`GET /api/items/:id/deletion` with the current choices) and asks
-  again whenever a choice changes, so the list and the number on the
-  button are the deletion's own and not a guess made here. Confirming
-  sends the same choices to `DELETE /api/items/:id`.
+  again whenever a choice changes. Rows, names and the number on the
+  button are drawn from the latest answer alone, so they are the
+  deletion's own and not a guess made here. Confirming sends the same
+  choices to `DELETE /api/items/:id`; a refusal (the timer running on
+  an item that would go) is shown as the server words it.
 
   Centered in the shared `ModalDialog` chrome (form size). The
   decisions and the wording live in `itemDeletion.ts` (unit-tested).
@@ -19,8 +21,6 @@
 <script lang="ts">
 	import { api } from '$lib/api/client';
 	import type { ItemDeletion } from '$lib/api/generated/ItemDeletion';
-	import { schemaStore } from '$lib/stores/schema.svelte';
-	import { timerStore } from '$lib/stores/timer.svelte';
 	import ModalDialog from '$lib/ui/ModalDialog.svelte';
 	import { pluralize } from '$lib/views/format';
 	import { prettifyId } from '$lib/views/prettify';
@@ -28,15 +28,11 @@
 		cascadeRows,
 		confirmLabel,
 		DEFAULT_CHOICES,
-		deletedBelow,
 		deletionQuery,
 		hasReferences,
-		rememberReferrers,
 		mentionPlace,
-		timerBlock,
 		withCascade,
-		type DeletionChoices,
-		type SeenReferrers
+		type DeletionChoices
 	} from './itemDeletion';
 
 	interface Props {
@@ -52,9 +48,6 @@
 	// The server's answer for the current choices; the previous answer
 	// stays on screen while the next one is on its way.
 	let deletion = $state<ItemDeletion | null>(null);
-	// Who pointed through each field before it was cascaded: the rows
-	// keep their names from here.
-	let seen = $state<SeenReferrers>({});
 	let error = $state<string | null>(null);
 	let deleting = $state(false);
 	// Answers can arrive out of order when a box is ticked twice quickly;
@@ -69,7 +62,6 @@
 			if (question !== latestQuestion) return;
 			if (result.data !== undefined) {
 				deletion = result.data;
-				seen = rememberReferrers(seen, result.data, choices);
 				error = null;
 			} else {
 				error = result.error ?? 'Failed to read what the deletion would do.';
@@ -77,16 +69,7 @@
 		});
 	});
 
-	const linkFields = $derived(
-		schemaStore.fields
-			.filter((field) => field.field_type === 'link' || field.field_type === 'links')
-			.map((field) => field.name)
-	);
-	const rows = $derived(cascadeRows(linkFields, seen, choices));
-	const below = $derived(deletion === null ? [] : deletedBelow(deletion, rows));
-	const blocked = $derived(
-		deletion === null ? null : timerBlock(deletion, timerStore.runningItemId)
-	);
+	const rows = $derived(deletion === null ? [] : cascadeRows(deletion, choices));
 
 	function names(ids: readonly string[]): string {
 		return ids.map(prettifyId).join(', ');
@@ -120,12 +103,19 @@
 			{/if}
 
 			{#each rows as row (row.field)}
-				{@const one = row.referrers.length === 1}
+				{@const pointing = [...row.remaining, ...row.deleted]}
+				{@const one = pointing.length === 1}
 				<fieldset disabled={deleting}>
 					<legend>
-						{pluralize(row.referrers.length, 'item points', 'items point')} here through
+						{pluralize(pointing.length, 'item points', 'items point')}
+						{deletion.deleted.length === 1 ? 'here' : 'at what is deleted'} through
 						<code>{row.field}</code>:
-						<span class="names">{names(row.referrers)}</span>
+						<span class="names">{names(pointing)}</span>
+						{#if !row.cascaded && row.deleted.length > 0}
+							<span class="names">
+								({names(row.deleted)} deleted along through another field)
+							</span>
+						{/if}
 					</legend>
 					<label>
 						<input
@@ -188,12 +178,6 @@
 				</fieldset>
 			{/if}
 
-			{#if below.length > 0}
-				<p class="along">
-					Below them, also deleted ({below.length}): {names(below)}
-				</p>
-			{/if}
-
 			{#if deletion.mentions.length > 0}
 				<details>
 					<summary>
@@ -211,9 +195,6 @@
 				</details>
 			{/if}
 
-			{#if blocked !== null}
-				<p class="error">{blocked}</p>
-			{/if}
 		{/if}
 
 		<p class="muted">There is no undo here. A deleted file comes back only from version control.</p>
@@ -223,7 +204,7 @@
 			<button
 				type="button"
 				class="confirm"
-				disabled={deletion === null || blocked !== null || deleting}
+				disabled={deletion === null || deleting}
 				onclick={() => void confirm()}
 			>
 				{confirmLabel(deletion)}
@@ -292,11 +273,6 @@
 		gap: var(--space-2);
 		font-size: var(--text-sm);
 		cursor: pointer;
-	}
-
-	.along {
-		margin: 0;
-		font-size: var(--text-sm);
 	}
 
 	details {

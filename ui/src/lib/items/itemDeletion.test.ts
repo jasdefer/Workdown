@@ -4,10 +4,8 @@ import {
 	cascadeRows,
 	confirmLabel,
 	DEFAULT_CHOICES,
-	deletedBelow,
 	deletionQuery,
-	rememberReferrers,
-	timerBlock,
+	hasReferences,
 	withCascade
 } from './itemDeletion';
 
@@ -56,65 +54,36 @@ describe('withCascade', () => {
 	});
 });
 
-describe('rememberReferrers', () => {
-	it('takes the referrers of fields that are not cascaded', () => {
-		const answer = deletion({ references: [{ field: 'parent', referrers: ['login'] }] });
-		expect(rememberReferrers({}, answer, DEFAULT_CHOICES)).toEqual({ parent: ['login'] });
-	});
-
-	it('keeps what it knew of a field once that field is cascaded', () => {
-		const seen = { parent: ['login'] };
-		const cascaded = { cascade: ['parent'], keepReferences: false };
-		// With the children deleted too, an item pointing at a grandchild
-		// through the same field would be all the server still lists.
-		const answer = deletion({ references: [{ field: 'depends_on', referrers: ['billing'] }] });
-		expect(rememberReferrers(seen, answer, cascaded)).toEqual({
-			parent: ['login'],
-			depends_on: ['billing']
-		});
-	});
-});
-
-describe('rememberReferrers, a field the answer leaves out', () => {
-	it('forgets it unless it is cascaded', () => {
-		const seen = { parent: ['login'], depends_on: ['billing'] };
-		const cascaded = { cascade: ['parent'], keepReferences: false };
-		expect(rememberReferrers(seen, deletion(), cascaded)).toEqual({ parent: ['login'] });
-	});
-});
-
 describe('cascadeRows', () => {
-	const linkFields = ['parent', 'depends_on', 'related_to'];
-	const seen = { depends_on: ['billing'], parent: ['login', 'reset'] };
+	const answer = deletion({
+		references: [
+			{ field: 'parent', remaining: [], deleted: ['login', 'reset'] },
+			{ field: 'depends_on', remaining: ['billing'], deleted: [] }
+		]
+	});
 
-	it('shows the fields somebody points through, in schema order', () => {
-		expect(cascadeRows(linkFields, seen, DEFAULT_CHOICES)).toEqual([
-			{ field: 'parent', cascaded: false, referrers: ['login', 'reset'] },
-			{ field: 'depends_on', cascaded: false, referrers: ['billing'] }
+	it('is one row per field of the answer, in its order', () => {
+		expect(cascadeRows(answer, { cascade: ['parent'], keepReferences: false })).toEqual([
+			{ field: 'parent', cascaded: true, remaining: [], deleted: ['login', 'reset'] },
+			{ field: 'depends_on', cascaded: false, remaining: ['billing'], deleted: [] }
 		]);
 	});
 
-	it('keeps a cascaded row and its names', () => {
-		const rows = cascadeRows(linkFields, seen, { cascade: ['parent'], keepReferences: false });
-		expect(rows[0]).toEqual({ field: 'parent', cascaded: true, referrers: ['login', 'reset'] });
-	});
-
 	it('is empty when nobody points at the item', () => {
-		expect(cascadeRows(linkFields, {}, DEFAULT_CHOICES)).toEqual([]);
+		expect(cascadeRows(deletion(), DEFAULT_CHOICES)).toEqual([]);
 	});
 });
 
-describe('deletedBelow', () => {
-	const answer = deletion({ deleted: ['login', 'login-form', 'reset', 'epic'] });
-
-	it('names what the cascaded rows do not', () => {
-		const rows = [{ field: 'parent', cascaded: true, referrers: ['login', 'reset'] }];
-		expect(deletedBelow(answer, rows)).toEqual(['login-form']);
-	});
-
-	it('does not count a row that is not cascaded as naming anything', () => {
-		const rows = [{ field: 'parent', cascaded: false, referrers: ['login', 'reset'] }];
-		expect(deletedBelow(answer, rows)).toEqual(['login', 'login-form', 'reset']);
+describe('hasReferences', () => {
+	it('counts only the items that stay', () => {
+		const along = deletion({
+			references: [{ field: 'parent', remaining: [], deleted: ['login'] }]
+		});
+		const staying = deletion({
+			references: [{ field: 'parent', remaining: ['login'], deleted: [] }]
+		});
+		expect(hasReferences(along)).toBe(false);
+		expect(hasReferences(staying)).toBe(true);
 	});
 });
 
@@ -126,18 +95,5 @@ describe('confirmLabel', () => {
 
 	it('carries the number of a cascade', () => {
 		expect(confirmLabel(deletion({ deleted: ['login', 'reset', 'epic'] }))).toBe('Delete 3 items');
-	});
-});
-
-describe('timerBlock', () => {
-	const answer = deletion({ deleted: ['login', 'epic'] });
-
-	it('blocks when the timer runs on a deleted item', () => {
-		expect(timerBlock(answer, 'login')).toContain("'login'");
-	});
-
-	it('lets a deletion through that leaves the timed item alone', () => {
-		expect(timerBlock(answer, 'billing')).toBeNull();
-		expect(timerBlock(answer, null)).toBeNull();
 	});
 });
