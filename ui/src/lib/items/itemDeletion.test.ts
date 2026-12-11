@@ -4,8 +4,9 @@ import {
 	cascadeRows,
 	confirmLabel,
 	DEFAULT_CHOICES,
-	deletedAlong,
+	deletedBelow,
 	deletionQuery,
+	rememberReferrers,
 	timerBlock,
 	withCascade
 } from './itemDeletion';
@@ -55,40 +56,65 @@ describe('withCascade', () => {
 	});
 });
 
+describe('rememberReferrers', () => {
+	it('takes the referrers of fields that are not cascaded', () => {
+		const answer = deletion({ references: [{ field: 'parent', referrers: ['login'] }] });
+		expect(rememberReferrers({}, answer, DEFAULT_CHOICES)).toEqual({ parent: ['login'] });
+	});
+
+	it('keeps what it knew of a field once that field is cascaded', () => {
+		const seen = { parent: ['login'] };
+		const cascaded = { cascade: ['parent'], keepReferences: false };
+		// With the children deleted too, an item pointing at a grandchild
+		// through the same field would be all the server still lists.
+		const answer = deletion({ references: [{ field: 'depends_on', referrers: ['billing'] }] });
+		expect(rememberReferrers(seen, answer, cascaded)).toEqual({
+			parent: ['login'],
+			depends_on: ['billing']
+		});
+	});
+});
+
+describe('rememberReferrers, a field the answer leaves out', () => {
+	it('forgets it unless it is cascaded', () => {
+		const seen = { parent: ['login'], depends_on: ['billing'] };
+		const cascaded = { cascade: ['parent'], keepReferences: false };
+		expect(rememberReferrers(seen, deletion(), cascaded)).toEqual({ parent: ['login'] });
+	});
+});
+
 describe('cascadeRows', () => {
 	const linkFields = ['parent', 'depends_on', 'related_to'];
+	const seen = { depends_on: ['billing'], parent: ['login', 'reset'] };
 
 	it('shows the fields somebody points through, in schema order', () => {
-		const answer = deletion({
-			references: [
-				{ field: 'depends_on', referrers: ['billing'] },
-				{ field: 'parent', referrers: ['login', 'reset'] }
-			]
-		});
-		expect(cascadeRows(linkFields, answer, DEFAULT_CHOICES)).toEqual([
+		expect(cascadeRows(linkFields, seen, DEFAULT_CHOICES)).toEqual([
 			{ field: 'parent', cascaded: false, referrers: ['login', 'reset'] },
 			{ field: 'depends_on', cascaded: false, referrers: ['billing'] }
 		]);
 	});
 
-	it('keeps a cascaded field whose referrers are all deleted', () => {
-		const answer = deletion({ deleted: ['login', 'epic'] });
-		expect(cascadeRows(linkFields, answer, { cascade: ['parent'], keepReferences: false })).toEqual(
-			[{ field: 'parent', cascaded: true, referrers: [] }]
-		);
+	it('keeps a cascaded row and its names', () => {
+		const rows = cascadeRows(linkFields, seen, { cascade: ['parent'], keepReferences: false });
+		expect(rows[0]).toEqual({ field: 'parent', cascaded: true, referrers: ['login', 'reset'] });
 	});
 
 	it('is empty when nobody points at the item', () => {
-		expect(cascadeRows(linkFields, deletion(), DEFAULT_CHOICES)).toEqual([]);
+		expect(cascadeRows(linkFields, {}, DEFAULT_CHOICES)).toEqual([]);
 	});
 });
 
-describe('deletedAlong', () => {
-	it('leaves out the item the reader opened', () => {
-		expect(deletedAlong(deletion({ deleted: ['login', 'reset', 'epic'] }))).toEqual([
-			'login',
-			'reset'
-		]);
+describe('deletedBelow', () => {
+	const answer = deletion({ deleted: ['login', 'login-form', 'reset', 'epic'] });
+
+	it('names what the cascaded rows do not', () => {
+		const rows = [{ field: 'parent', cascaded: true, referrers: ['login', 'reset'] }];
+		expect(deletedBelow(answer, rows)).toEqual(['login-form']);
+	});
+
+	it('does not count a row that is not cascaded as naming anything', () => {
+		const rows = [{ field: 'parent', cascaded: false, referrers: ['login', 'reset'] }];
+		expect(deletedBelow(answer, rows)).toEqual(['login', 'login-form', 'reset']);
 	});
 });
 

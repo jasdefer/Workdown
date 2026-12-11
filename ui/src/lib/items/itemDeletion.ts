@@ -39,31 +39,58 @@ export function withCascade(
 	return { ...choices, cascade: enabled ? [...others, field] : others };
 }
 
+/**
+ * The items last seen pointing through each link field while that
+ * field was not cascaded. Once the reader cascades through a field its
+ * referrers are all deleted and the server no longer lists them; the
+ * dialog keeps naming them from here, so the row reads the same under
+ * either answer.
+ */
+export type SeenReferrers = Readonly<Record<string, readonly string[]>>;
+
+/** `seen`, brought up to date with a new answer. */
+export function rememberReferrers(
+	seen: SeenReferrers,
+	deletion: ItemDeletion,
+	choices: DeletionChoices
+): SeenReferrers {
+	// Only a cascaded field keeps what was known; every other field is
+	// what the answer says, which is nothing for a field it leaves out.
+	const next: Record<string, readonly string[]> = Object.fromEntries(
+		Object.entries(seen).filter(([field]) => choices.cascade.includes(field))
+	);
+	for (const references of deletion.references) {
+		if (!choices.cascade.includes(references.field)) {
+			next[references.field] = references.referrers;
+		}
+	}
+	return next;
+}
+
 /** One link field's row in the dialog. */
 export interface CascadeRow {
 	field: string;
 	/** Whether the reader chose to delete along through this field. */
 	cascaded: boolean;
-	/** The remaining items pointing at a deleted one through the field. */
-	referrers: string[];
+	/** The items pointing through the field, deleted along or not. */
+	referrers: readonly string[];
 }
 
 /**
  * The rows the dialog shows, in the order of `linkFields` (schema
- * order): a link field somebody points through, and a field the reader
- * already cascades through. The second kind has no referrers left, as
- * they are all deleted, and stays so the choice can be taken back.
+ * order): every link field somebody points through. A row stays, with
+ * the same names, when the reader cascades through its field.
  */
 export function cascadeRows(
 	linkFields: readonly string[],
-	deletion: ItemDeletion,
+	seen: SeenReferrers,
 	choices: DeletionChoices
 ): CascadeRow[] {
 	return linkFields.flatMap((field) => {
-		const referrers =
-			deletion.references.find((references) => references.field === field)?.referrers ?? [];
-		const cascaded = choices.cascade.includes(field);
-		return referrers.length > 0 || cascaded ? [{ field, cascaded, referrers }] : [];
+		const referrers = seen[field] ?? [];
+		return referrers.length > 0
+			? [{ field, cascaded: choices.cascade.includes(field), referrers }]
+			: [];
 	});
 }
 
@@ -72,9 +99,13 @@ export function hasReferences(deletion: ItemDeletion): boolean {
 	return deletion.references.length > 0;
 }
 
-/** The items deleted along with the one the reader opened. */
-export function deletedAlong(deletion: ItemDeletion): string[] {
-	return deletion.deleted.filter((id) => id !== deletion.id);
+/**
+ * The items deleted along that no row names: what sits below the items
+ * the rows list. The rows already name the ones pointing here directly.
+ */
+export function deletedBelow(deletion: ItemDeletion, rows: readonly CascadeRow[]): string[] {
+	const named = new Set(rows.flatMap((row) => (row.cascaded ? row.referrers : [])));
+	return deletion.deleted.filter((id) => id !== deletion.id && !named.has(id));
 }
 
 /** The confirm button: it carries the number once it is more than one. */

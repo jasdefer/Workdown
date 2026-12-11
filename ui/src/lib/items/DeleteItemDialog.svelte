@@ -1,8 +1,10 @@
 <!--
   The dialog that confirms deleting an item, and holds the two choices
   a deletion has: per link field, whether the items pointing here are
-  deleted along (and everything below them), and whether the items
-  that remain keep their references as broken links.
+  kept or deleted along (and everything below them), and whether the
+  items that are kept lose their references or hold them as broken
+  links. Each choice is a pair of radio buttons that stays in place
+  whatever is picked, so both answers can be read before one is taken.
 
   It shows what the server says the deletion would do
   (`GET /api/items/:id/deletion` with the current choices) and asks
@@ -26,13 +28,15 @@
 		cascadeRows,
 		confirmLabel,
 		DEFAULT_CHOICES,
-		deletedAlong,
+		deletedBelow,
 		deletionQuery,
 		hasReferences,
+		rememberReferrers,
 		mentionPlace,
 		timerBlock,
 		withCascade,
-		type DeletionChoices
+		type DeletionChoices,
+		type SeenReferrers
 	} from './itemDeletion';
 
 	interface Props {
@@ -48,6 +52,9 @@
 	// The server's answer for the current choices; the previous answer
 	// stays on screen while the next one is on its way.
 	let deletion = $state<ItemDeletion | null>(null);
+	// Who pointed through each field before it was cascaded: the rows
+	// keep their names from here.
+	let seen = $state<SeenReferrers>({});
 	let error = $state<string | null>(null);
 	let deleting = $state(false);
 	// Answers can arrive out of order when a box is ticked twice quickly;
@@ -62,6 +69,7 @@
 			if (question !== latestQuestion) return;
 			if (result.data !== undefined) {
 				deletion = result.data;
+				seen = rememberReferrers(seen, result.data, choices);
 				error = null;
 			} else {
 				error = result.error ?? 'Failed to read what the deletion would do.';
@@ -74,8 +82,8 @@
 			.filter((field) => field.field_type === 'link' || field.field_type === 'links')
 			.map((field) => field.name)
 	);
-	const rows = $derived(deletion === null ? [] : cascadeRows(linkFields, deletion, choices));
-	const along = $derived(deletion === null ? [] : deletedAlong(deletion));
+	const rows = $derived(cascadeRows(linkFields, seen, choices));
+	const below = $derived(deletion === null ? [] : deletedBelow(deletion, rows));
 	const blocked = $derived(
 		deletion === null ? null : timerBlock(deletion, timerStore.runningItemId)
 	);
@@ -112,53 +120,78 @@
 			{/if}
 
 			{#each rows as row (row.field)}
-				<section class="row">
-					<p class="row-title"><code>{row.field}</code></p>
-					{#if row.referrers.length > 0}
-						<p class="muted">
-							{pluralize(row.referrers.length, 'item points', 'items point')} here through this field:
-							{names(row.referrers)}
-						</p>
-					{:else}
-						<p class="muted">Every item pointing here through this field is deleted.</p>
-					{/if}
+				{@const one = row.referrers.length === 1}
+				<fieldset disabled={deleting}>
+					<legend>
+						{pluralize(row.referrers.length, 'item points', 'items point')} here through
+						<code>{row.field}</code>:
+						<span class="names">{names(row.referrers)}</span>
+					</legend>
 					<label>
 						<input
-							type="checkbox"
-							checked={row.cascaded}
-							disabled={deleting}
-							onchange={(event) => {
-								choices = withCascade(choices, row.field, event.currentTarget.checked);
+							type="radio"
+							name="cascade-{row.field}"
+							checked={!row.cascaded}
+							onchange={() => {
+								choices = withCascade(choices, row.field, false);
 							}}
 						/>
-						Delete them too, and everything below them
+						Keep {one ? 'it' : 'them'}
 					</label>
-				</section>
+					<label>
+						<input
+							type="radio"
+							name="cascade-{row.field}"
+							checked={row.cascaded}
+							onchange={() => {
+								choices = withCascade(choices, row.field, true);
+							}}
+						/>
+						Delete {one ? 'it' : 'them'} too, and everything below
+					</label>
+				</fieldset>
 			{/each}
 
-			{#if along.length > 0}
-				<p class="along">
-					Also deleted ({along.length}): {names(along)}
-				</p>
-			{/if}
-
-			{#if hasReferences(deletion)}
-				<section class="row">
+			{#if rows.length > 0}
+				<!-- Stays in place when every referrer is deleted along; there
+				     is then nothing left to decide, and it says so. -->
+				<fieldset disabled={deleting || !hasReferences(deletion)}>
+					<legend>
+						{#if hasReferences(deletion)}
+							The items that are kept still point at what is deleted
+						{:else}
+							No kept item points at what is deleted
+						{/if}
+					</legend>
 					<label>
 						<input
-							type="checkbox"
+							type="radio"
+							name="references"
 							checked={!choices.keepReferences}
-							disabled={deleting}
-							onchange={(event) => {
-								choices = { ...choices, keepReferences: !event.currentTarget.checked };
+							onchange={() => {
+								choices = { ...choices, keepReferences: false };
 							}}
 						/>
-						Remove the references from the items that remain
+						Remove those references
 					</label>
-					{#if choices.keepReferences}
-						<p class="muted">They stay as broken links, which validation reports.</p>
-					{/if}
-				</section>
+					<label>
+						<input
+							type="radio"
+							name="references"
+							checked={choices.keepReferences}
+							onchange={() => {
+								choices = { ...choices, keepReferences: true };
+							}}
+						/>
+						Leave them as broken links, which validation reports
+					</label>
+				</fieldset>
+			{/if}
+
+			{#if below.length > 0}
+				<p class="along">
+					Below them, also deleted ({below.length}): {names(below)}
+				</p>
 			{/if}
 
 			{#if deletion.mentions.length > 0}
@@ -221,18 +254,36 @@
 		font-size: var(--text-sm);
 	}
 
-	.row {
+	fieldset {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
-		padding-top: var(--space-2);
+		margin: 0;
+		padding: var(--space-2) 0 0;
+		border: 0;
 		border-top: 1px solid var(--color-border);
+		min-width: 0;
 	}
 
-	.row-title {
-		margin: 0;
+	legend {
+		float: left;
+		width: 100%;
+		padding: 0;
+		margin-bottom: var(--space-1);
 		font-size: var(--text-sm);
 		font-weight: 600;
+	}
+
+	.names {
+		font-weight: 400;
+	}
+
+	fieldset:disabled {
+		color: var(--color-fg-muted);
+	}
+
+	fieldset:disabled label {
+		cursor: default;
 	}
 
 	label {
@@ -246,7 +297,6 @@
 	.along {
 		margin: 0;
 		font-size: var(--text-sm);
-		font-weight: 600;
 	}
 
 	details {
