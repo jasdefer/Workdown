@@ -69,6 +69,16 @@
 	function onmutate(): void {
 		void invalidateAll();
 	}
+
+	// The open item is gone: leaving `?item=` reloads the view, which no
+	// longer holds it.
+	function ondeleted(): void {
+		void goto(`${viewHref(data.viewId)}${withoutItem(page.url.search)}`, {
+			keepFocus: true,
+			noScroll: true,
+			invalidateAll: true
+		});
+	}
 </script>
 
 <!-- Every link in here that opens an item (`itemHref`) only swaps the
@@ -103,12 +113,12 @@
 	</div>
 
 	{#if itemId && placementStore.value === 'side'}
-		<ItemPanel {itemId} onclose={closeDetail} {onmutate} />
+		<ItemPanel {itemId} onclose={closeDetail} {onmutate} {ondeleted} />
 	{/if}
 </div>
 
 {#if itemId && placementStore.value === 'dialog'}
-	<ItemDialog {itemId} onclose={closeDetail} {onmutate} />
+	<ItemDialog {itemId} onclose={closeDetail} {onmutate} {ondeleted} />
 {/if}
 
 <style>

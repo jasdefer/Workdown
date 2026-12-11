@@ -34,8 +34,14 @@
   picker. Where a link leads is the host's call (`hrefFor`): the dialog
   swaps its item, the standalone page navigates. A reference to an id
   no item has is shown as dead text, not a 404 (`bodyLinks.ts`).
+
+  Deleting is offered in the header and confirmed in
+  `DeleteItemDialog`. Once the item is gone the editor has nothing left
+  to show, so where the reader lands is the host's call (`ondeleted`):
+  the dialog and the panel close, the standalone page leaves.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { api } from '$lib/api/client';
 	import type { Diagnostic } from '$lib/api/generated/Diagnostic';
 	import type { FieldMutation } from '$lib/api/generated/FieldMutation';
@@ -48,6 +54,7 @@
 		type ItemLinkResolver
 	} from '$lib/items/bodyLinks';
 	import { foldLabel, foldOpensFor } from '$lib/items/collapsedFields';
+	import DeleteItemDialog from '$lib/items/DeleteItemDialog.svelte';
 	import { originBadge, type OriginBadge } from '$lib/items/valueOrigin';
 	import { schemaStore } from '$lib/stores/schema.svelte';
 	import TimerSlot from '$lib/timer/TimerSlot.svelte';
@@ -64,9 +71,11 @@
 		hrefFor: (id: string) => string;
 		/** Called after a successful mutation so a host view can refetch. */
 		onmutate?: () => void;
+		/** Called once the item was deleted: the host takes the reader away. */
+		ondeleted: () => void;
 	}
 
-	let { itemId, hrefFor, onmutate }: Props = $props();
+	let { itemId, hrefFor, onmutate, ondeleted }: Props = $props();
 
 	let item = $state<ItemDetail | null>(null);
 	let loadError = $state<string | null>(null);
@@ -75,6 +84,7 @@
 	let busy = $state(false);
 	// The fold over the collapsed fields: closed on every open, no memory.
 	let foldOpen = $state(false);
+	let confirmingDelete = $state(false);
 
 	async function loadItem(id: string): Promise<void> {
 		item = null;
@@ -91,8 +101,11 @@
 
 	// Refetch whenever the target item changes; ensure the schema is loaded.
 	// The fold closes with the switch, so a new item starts folded.
+	// Only the item id triggers this: the schema load reads the store's
+	// state, and tracking that would fetch the item again on every schema
+	// reload, the one after a deletion included, when the item is gone.
 	$effect(() => {
-		void schemaStore.load();
+		untrack(() => void schemaStore.load());
 		void loadItem(itemId);
 		foldOpen = false;
 	});
@@ -128,6 +141,14 @@
 		onmutate?.();
 	}
 
+	// The item index (link pickers, body links) names the deleted items
+	// until it is fetched again.
+	function deleted(): void {
+		confirmingDelete = false;
+		void schemaStore.reload();
+		ondeleted();
+	}
+
 	// `id` is the immutable identity (shown as the header), not an editor.
 	const editableFields = $derived(schemaStore.fields.filter((field) => field.name !== 'id'));
 	const shownFields = $derived(editableFields.filter((field) => !field.collapsed));
@@ -152,9 +173,20 @@
 	style:--item-color={item?.background}
 >
 	<header>
-		<h2>{prettifyId(itemId)}</h2>
-		<code>{itemId}</code>
+		<div class="identity">
+			<h2>{prettifyId(itemId)}</h2>
+			<code>{itemId}</code>
+		</div>
+		{#if item !== null}
+			<button type="button" class="delete" onclick={() => (confirmingDelete = true)}>
+				Delete
+			</button>
+		{/if}
 	</header>
+
+	{#if confirmingDelete}
+		<DeleteItemDialog {itemId} oncancel={() => (confirmingDelete = false)} ondeleted={deleted} />
+	{/if}
 
 	<!-- The timer's fixed slot: same place on every item regardless of
 	     schema, shared by the dialog and the standalone page. -->
@@ -269,8 +301,35 @@
 
 	header {
 		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+
+	.identity {
+		display: flex;
 		flex-direction: column;
 		gap: 0.15rem;
+		min-width: 0;
+	}
+
+	/* Quiet until pointed at: present on every item, rarely the reason
+	   the item was opened. */
+	.delete {
+		flex: none;
+		background: none;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		padding: 0.2rem var(--space-2);
+		font-size: var(--text-sm);
+		color: var(--color-fg-muted);
+		cursor: pointer;
+	}
+
+	.delete:hover,
+	.delete:focus-visible {
+		color: var(--color-danger);
+		border-color: var(--color-danger);
 	}
 
 	h2 {
