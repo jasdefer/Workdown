@@ -17,6 +17,7 @@ use crate::commands::mutation_output::render_rename_outcome;
 pub fn run_rename_command(
     config: &Config,
     project_root: &Path,
+    config_path: &Path,
     old_id: &str,
     new_id: &str,
     dry_run: bool,
@@ -28,6 +29,7 @@ pub fn run_rename_command(
     match run_rename(
         config,
         project_root,
+        config_path,
         &old_work_item_id,
         &new_work_item_id,
         options,

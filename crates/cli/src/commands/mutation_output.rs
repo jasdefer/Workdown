@@ -8,7 +8,9 @@
 
 use std::process::ExitCode;
 
-use workdown_core::operations::rename::{FieldRewrite, RenameOutcome, TextualMatchKind};
+use workdown_core::operations::delete::DeleteOutcome;
+use workdown_core::operations::references::{FieldRewrite, MentionPlace, TextualMatch};
+use workdown_core::operations::rename::RenameOutcome;
 use workdown_core::operations::set::SetOutcome;
 
 use crate::cli::output;
@@ -199,14 +201,7 @@ pub fn render_rename_outcome(outcome: &RenameOutcome) -> ExitCode {
         }
     }
 
-    for textual_match in &outcome.textual_matches {
-        output::warning(&format!(
-            "  {kind} match at {path}:{line} — not rewritten, please review",
-            kind = textual_match_kind_label(textual_match.kind),
-            path = textual_match.path.display(),
-            line = textual_match.line,
-        ));
-    }
+    print_textual_matches(&outcome.textual_matches);
 
     for warning in &outcome.warnings {
         output::warning(&warning.to_string());
@@ -219,21 +214,101 @@ pub fn render_rename_outcome(outcome: &RenameOutcome) -> ExitCode {
     }
 }
 
+// ── Delete outcome ───────────────────────────────────────────────────
+
+/// Print a delete outcome and return the exit code.
+///
+/// Output order: headline → deleted items → what happened to the
+/// references → textual matches → reload warnings.
+pub fn render_delete_outcome(outcome: &DeleteOutcome) -> ExitCode {
+    let verb = if outcome.dry_run {
+        "[dry run] would delete"
+    } else {
+        "deleted"
+    };
+    let deleted_count = outcome.deleted.len();
+    let summary = if deleted_count == 1 {
+        format!("{verb} {id}", id = outcome.id)
+    } else {
+        format!(
+            "{verb} {id} and {others} more item{plural}",
+            id = outcome.id,
+            others = deleted_count - 1,
+            plural = if deleted_count == 2 { "" } else { "s" },
+        )
+    };
+    output::success(&summary);
+
+    for deleted in &outcome.deleted {
+        output::info(&format!(
+            "  {id}: {path}",
+            id = deleted.id,
+            path = deleted.path.display(),
+        ));
+    }
+
+    if outcome.references_kept {
+        for references in &outcome.references {
+            for referrer in &references.remaining {
+                output::warning(&format!(
+                    "  {referrer}: {field} still points at a deleted item",
+                    field = references.field,
+                ));
+            }
+        }
+    } else {
+        for rewritten in &outcome.rewritten_files {
+            for field_rewrite in &rewritten.field_rewrites {
+                output::info(&format!(
+                    "  {id}: {line}",
+                    id = rewritten.id,
+                    line = format_field_rewrite(field_rewrite),
+                ));
+            }
+        }
+    }
+
+    print_textual_matches(&outcome.textual_matches);
+
+    for warning in &outcome.warnings {
+        output::warning(&warning.to_string());
+    }
+
+    if outcome.mutation_caused_warning {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+// ── Shared by rename and delete ──────────────────────────────────────
+
+fn print_textual_matches(textual_matches: &[TextualMatch]) {
+    for textual_match in textual_matches {
+        output::warning(&format!(
+            "  {kind} match for '{id}' at {path}:{line} — not rewritten, please review",
+            kind = mention_place_label(textual_match.place),
+            id = textual_match.id,
+            path = textual_match.path.display(),
+            line = textual_match.line,
+        ));
+    }
+}
+
 fn format_field_rewrite(field_rewrite: &FieldRewrite) -> String {
     let previous = format_yaml_value(&field_rewrite.previous_value);
-    let new = format_yaml_value(&field_rewrite.new_value);
+    let new = match &field_rewrite.new_value {
+        Some(value) => format_yaml_value(value),
+        None => "(cleared)".to_owned(),
+    };
     format!("{field}: {previous} → {new}", field = field_rewrite.field)
 }
 
-fn textual_match_kind_label(kind: TextualMatchKind) -> &'static str {
-    match kind {
-        TextualMatchKind::ItemBody => "body",
-        TextualMatchKind::UnparseableItem => "unparseable item",
-        TextualMatchKind::Config => "config",
-        TextualMatchKind::Schema => "schema",
-        TextualMatchKind::Views => "views",
-        TextualMatchKind::Resources => "resources",
-        TextualMatchKind::Template => "template",
+fn mention_place_label(place: MentionPlace) -> &'static str {
+    match place {
+        MentionPlace::ItemBody => "body",
+        MentionPlace::UnparseableItem => "unparseable item",
+        MentionPlace::Definition(role) => role.label(),
     }
 }
 

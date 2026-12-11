@@ -9,6 +9,7 @@ use crate::model::diagnostic::Diagnostic;
 use crate::model::template::TemplateError;
 use crate::model::work_item::is_valid_id;
 use crate::model::WorkItemId;
+use crate::operations::baseline::MutationBaseline;
 use crate::operations::frontmatter_io::{build_frontmatter_yaml, write_file_atomically};
 use crate::operations::templates::load_template_by_name;
 use crate::parser::schema::SchemaLoadError;
@@ -97,19 +98,10 @@ pub fn run_add(
     tracing::debug!(schema = %schema_path.display(), "loading schema");
     let schema = crate::parser::schema::load_schema(&schema_path)?;
 
-    // A missing or malformed resources.yaml degrades to empty resources
-    // here — `workdown validate` owns reporting it.
-    let (resources, _) =
-        crate::resources_check::load_and_check(&project_root.join(&config.paths.resources));
-
     tracing::debug!(items = %items_path.display(), "loading work items");
-    let store = crate::store::Store::load_with_resources(&items_path, &schema, &resources)?;
-
-    // Snapshot pre-mutation diagnostics so the post-write diff can tell
-    // mutation-introduced warnings apart from pre-existing project state.
-    // Same pattern as `set` and `rename`.
-    let mut pre_diagnostics: Vec<Diagnostic> = store.diagnostics().to_vec();
-    pre_diagnostics.extend(crate::rules::evaluate(&store, &schema));
+    let baseline = MutationBaseline::load(config, project_root, schema)?;
+    let schema = &baseline.schema;
+    let store = &baseline.store;
 
     // Load template if requested; start the merged map from template
     // frontmatter, then overlay CLI values (shallow replace).
@@ -129,7 +121,7 @@ pub fn run_add(
     // $max_plus_one). This makes `id: $uuid` in a template produce a
     // concrete id before slug derivation. $filename / $filename_pretty
     // are skipped here — they need the slug.
-    resolve_template_tokens(&mut frontmatter, None, &store);
+    resolve_template_tokens(&mut frontmatter, None, store);
 
     // Determine the slug (filename / ID) from --id or --title.
     let user_set_id = frontmatter.contains_key("id");
@@ -153,7 +145,7 @@ pub fn run_add(
 
     // Second pass: resolve slug-dependent tokens ($filename,
     // $filename_pretty) now that the slug is known.
-    resolve_template_tokens(&mut frontmatter, Some(&slug), &store);
+    resolve_template_tokens(&mut frontmatter, Some(&slug), store);
 
     // Apply schema defaults for fields the user did not set.
     for (field_name, field_definition) in &schema.fields {
@@ -161,7 +153,7 @@ pub fn run_add(
             continue;
         }
         if let Some(ref default) = field_definition.default {
-            let value = resolve_default(default, &slug, &store, field_name);
+            let value = resolve_default(default, &slug, store, field_name);
             frontmatter.insert(field_name.clone(), value);
         }
     }
@@ -173,7 +165,7 @@ pub fn run_add(
     // the post-write reload below re-coerces and surfaces the same
     // diagnostics through `warnings` + `mutation_caused_warning`.
     // Pre-write hard-fails are still possible from I/O and slug derivation.
-    let yaml_content = build_frontmatter_yaml(&frontmatter, &schema, user_set_id);
+    let yaml_content = build_frontmatter_yaml(&frontmatter, schema, user_set_id);
 
     // The items directory may not exist yet: git keeps no empty
     // directories, so a fresh clone of a project with no items has none.
@@ -191,27 +183,14 @@ pub fn run_add(
         source,
     })?;
 
-    // Reload the store from disk: the new file is now part of the items
-    // directory, so a fresh load resolves aggregates and reverse links
-    // correctly. Avoids in-memory `insert` which can't recompute
-    // aggregates without per-field provenance.
-    let reloaded = crate::store::Store::load_with_resources(&items_path, &schema, &resources)?;
-
-    // Surface every diagnostic from the reload plus every rule
-    // violation against the post-write store. We don't filter to "just
-    // this item" — chain conflicts and cascade effects need to be
-    // visible at the moment the user touches that area.
-    let mut warnings: Vec<Diagnostic> = reloaded.diagnostics().to_vec();
-    warnings.extend(crate::rules::evaluate(&reloaded, &schema));
-
-    let mutation_caused_warning =
-        crate::operations::diagnostics::introduced_by_mutation(&pre_diagnostics, &warnings);
+    // The reload re-coerces the new file and surfaces what it violates.
+    let after = baseline.reload()?;
 
     Ok(AddOutcome {
         id: work_item_id,
         path: file_path,
-        warnings,
-        mutation_caused_warning,
+        warnings: after.warnings,
+        mutation_caused_warning: after.mutation_caused_warning,
     })
 }
 

@@ -2,9 +2,11 @@
   Standalone item page: the shared `ItemEditor` in a wide, centered
   size container, so it lays out its two areas as the item dialog
   does. Visiting counts as opening the item: a view the reader goes
-  to next marks it as the last opened.
+  to next marks it as the last opened. A deleted item has no page
+  left, so the reader goes to the start page.
 -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import ItemEditor from '$lib/items/ItemEditor.svelte';
 	import { standaloneItemHref } from '$lib/items/itemLink';
 	import { selectionStore } from '$lib/stores/selection.svelte';
@@ -23,7 +25,11 @@
 <section class="standalone">
 	<div class="content">
 		<!-- A reference followed from here navigates to that item's page. -->
-		<ItemEditor itemId={data.itemId} hrefFor={standaloneItemHref} />
+		<ItemEditor
+			itemId={data.itemId}
+			hrefFor={standaloneItemHref}
+			ondeleted={() => void goto('/', { invalidateAll: true })}
+		/>
 	</div>
 </section>
 

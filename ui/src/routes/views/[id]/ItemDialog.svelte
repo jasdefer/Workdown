@@ -22,9 +22,10 @@
 		itemId: string;
 		onclose: () => void;
 		onmutate: () => void;
+		ondeleted: () => void;
 	}
 
-	let { itemId, onclose, onmutate }: Props = $props();
+	let { itemId, onclose, onmutate, ondeleted }: Props = $props();
 </script>
 
 <ModalDialog label="Item detail" size="workspace" {onclose}>
@@ -36,7 +37,7 @@
 		</header>
 		<div class="body">
 			<!-- A reference followed from inside swaps the dialog's item. -->
-			<ItemEditor {itemId} {onmutate} hrefFor={itemHref} />
+			<ItemEditor {itemId} {onmutate} {ondeleted} hrefFor={itemHref} />
 		</div>
 	</div>
 </ModalDialog>

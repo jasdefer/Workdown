@@ -26,6 +26,7 @@ import type { GitPullResult } from './generated/GitPullResult';
 import type { GitPushResult } from './generated/GitPushResult';
 import type { GitStatus } from './generated/GitStatus';
 import type { FieldMutationResult } from './generated/FieldMutationResult';
+import type { ItemDeletion } from './generated/ItemDeletion';
 import type { ItemDetail } from './generated/ItemDetail';
 import type { PreviewField } from './generated/PreviewField';
 import type { PreviewRule } from './generated/PreviewRule';
@@ -262,6 +263,16 @@ export const api = {
 			mutation
 		),
 	createItem: (body: CreateItem) => request<CreateItemResult>('POST', '/api/items', body),
+	/**
+	 * What deleting an item would do, without doing it. `query` carries
+	 * the reader's choices (`itemDeletion.ts` `deletionQuery`), the same
+	 * string `deleteItem` takes, so the answer describes that deletion.
+	 */
+	getItemDeletion: (id: string, query: string) =>
+		request<ItemDeletion>('GET', `/api/items/${encodeURIComponent(id)}/deletion${query}`),
+	/** Delete an item, and with it what `query` asks for. */
+	deleteItem: (id: string, query: string) =>
+		request<ItemDeletion>('DELETE', `/api/items/${encodeURIComponent(id)}${query}`),
 	/**
 	 * The git sync status. `fetch` contacts the remote first so `behind`
 	 * is current — used on first load and explicit refreshes; the cheap

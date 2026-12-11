@@ -19,9 +19,9 @@ use std::path::{Path, PathBuf};
 
 use crate::model::config::Config;
 use crate::model::diagnostic::Diagnostic;
-use crate::model::resources::Resources;
-use crate::model::schema::{FieldDefinition, FieldType, Schema};
+use crate::model::schema::{FieldDefinition, FieldType};
 use crate::model::WorkItemId;
+use crate::operations::baseline::MutationBaseline;
 use crate::operations::frontmatter_io::{build_frontmatter_yaml, write_file_atomically};
 use crate::parser;
 use crate::parser::schema::SchemaLoadError;
@@ -229,20 +229,11 @@ pub fn run_set(
 
 /// Loaded inputs and pre-mutation state, shared between compute and finalize.
 struct SetContext {
-    schema: Schema,
-    /// Resources feed `$constants.<name>` in compute expressions —
-    /// loaded once so the pre- and post-write snapshots derive the same
-    /// values.
-    resources: Resources,
-    items_path: PathBuf,
+    baseline: MutationBaseline,
     file_path: PathBuf,
     frontmatter: HashMap<String, serde_yaml::Value>,
     body: String,
     user_set_id: bool,
-    /// `Store::load` + `rules::evaluate` snapshot taken *before* the write.
-    /// Diffed against the post-write snapshot to drive
-    /// `mutation_caused_warning`.
-    pre_diagnostics: Vec<Diagnostic>,
 }
 
 fn preflight(
@@ -268,21 +259,13 @@ fn preflight(
 
     check_mode_valid(operation, field_definition, field)?;
 
-    let items_path = project_root.join(&config.paths.work_items);
-    // A missing or malformed resources.yaml degrades to empty resources
-    // here — `workdown validate` owns reporting it.
-    let (resources, _) =
-        crate::resources_check::load_and_check(&project_root.join(&config.paths.resources));
-    let store = crate::store::Store::load_with_resources(&items_path, &schema, &resources)?;
+    let baseline = MutationBaseline::load(config, project_root, schema)?;
 
-    let work_item = store
+    let work_item = baseline
+        .store
         .get(id.as_str())
         .ok_or_else(|| SetError::UnknownItem { id: id.to_string() })?;
     let file_path = work_item.source_path.clone();
-
-    // Snapshot pre-write diagnostics for the post-write diff.
-    let mut pre_diagnostics: Vec<Diagnostic> = store.diagnostics().to_vec();
-    pre_diagnostics.extend(crate::rules::evaluate(&store, &schema));
 
     // Read the file fresh and split frontmatter ourselves so we can see
     // whether `id` was present in the on-disk frontmatter (the parser's
@@ -307,14 +290,11 @@ fn preflight(
     check_operation_preconditions(operation, &frontmatter, field)?;
 
     Ok(SetContext {
-        schema,
-        resources,
-        items_path,
+        baseline,
         file_path,
         frontmatter,
         body,
         user_set_id,
-        pre_diagnostics,
     })
 }
 
@@ -547,7 +527,7 @@ fn finalize_mutation(
     if computed.write_needed {
         let yaml_content = build_frontmatter_yaml(
             &computed.new_frontmatter,
-            &context.schema,
+            &context.baseline.schema,
             context.user_set_id,
         );
         let new_file_content = format!("---\n{yaml_content}---\n{}", context.body);
@@ -564,25 +544,14 @@ fn finalize_mutation(
     // drives `mutation_caused_warning` — pre-existing problems elsewhere
     // in the project remain visible (per the milestone's "always show
     // all" convention) but don't fail this mutation.
-    let reloaded = crate::store::Store::load_with_resources(
-        &context.items_path,
-        &context.schema,
-        &context.resources,
-    )?;
-    let mut post_diagnostics: Vec<Diagnostic> = reloaded.diagnostics().to_vec();
-    post_diagnostics.extend(crate::rules::evaluate(&reloaded, &context.schema));
-
-    let mutation_caused_warning = crate::operations::diagnostics::introduced_by_mutation(
-        &context.pre_diagnostics,
-        &post_diagnostics,
-    );
+    let after = context.baseline.reload()?;
 
     Ok(SetOutcome {
         path: context.file_path,
         previous_value: computed.previous_value,
         new_value: computed.new_value,
-        warnings: post_diagnostics,
+        warnings: after.warnings,
         info_messages: computed.info_messages,
-        mutation_caused_warning,
+        mutation_caused_warning: after.mutation_caused_warning,
     })
 }
