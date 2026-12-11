@@ -286,6 +286,35 @@ pub enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+
+    /// Delete a work item and remove the references to it
+    ///
+    /// Removes the item's file. Every `link`/`links` value in other
+    /// items that points at it is removed too, unless
+    /// `--keep-references` leaves them as broken links for validation
+    /// to report. Textual mentions of the id outside link fields (in
+    /// bodies, configs, templates) are reported but never rewritten.
+    ///
+    /// `--cascade <field>` also deletes the items that point at this
+    /// one through that link field, and everything below them:
+    /// `--cascade parent` deletes an item with all its descendants.
+    ///
+    /// There is no confirmation and no undo besides your version
+    /// control. Use `--dry-run` to see the plan first.
+    Delete {
+        /// Id of the work item to delete
+        id: String,
+        /// Leave references to the deleted items in place
+        #[arg(long)]
+        keep_references: bool,
+        /// Also delete the items pointing at a deleted one through this
+        /// link field (repeatable)
+        #[arg(long, value_name = "FIELD")]
+        cascade: Vec<String>,
+        /// Print the plan without writing to disk
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]

@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use workdown_core::model::config::Config;
+use workdown_core::operations::delete::DeleteOptions;
 
 fn main() -> ExitCode {
     let cli = cli::Cli::parse();
@@ -160,6 +161,22 @@ fn run(cli: &cli::Cli) -> anyhow::Result<ExitCode> {
             let config = load_project_config(cli)?;
             tracing::info!("renaming work item");
             commands::rename::run_rename_command(&config, root, old_id, new_id, *dry_run)
+        }
+
+        cli::Command::Delete {
+            id,
+            keep_references,
+            cascade,
+            dry_run,
+        } => {
+            let config = load_project_config(cli)?;
+            tracing::info!("deleting work item");
+            let options = DeleteOptions {
+                keep_references: *keep_references,
+                cascade_fields: cascade.clone(),
+                dry_run: *dry_run,
+            };
+            commands::delete::run_delete_command(&config, root, id, options)
         }
     }
 }

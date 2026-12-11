@@ -9,9 +9,8 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 use workdown_core::model::config::Config;
 use workdown_core::model::WorkItemId;
-use workdown_core::operations::rename::{
-    run_rename, RenameError, RenameOptions, RenameOutcome, TextualMatchKind,
-};
+use workdown_core::operations::references::TextualMatchKind;
+use workdown_core::operations::rename::{run_rename, RenameError, RenameOptions, RenameOutcome};
 use workdown_core::parser::config::load_config;
 
 const TEST_SCHEMA: &str = "\

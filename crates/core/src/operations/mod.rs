@@ -1,9 +1,11 @@
 pub mod add;
 pub mod body;
+pub mod delete;
 pub mod diagnostics;
 pub mod frontmatter_io;
 pub mod init;
 pub mod install_hooks;
+pub mod references;
 pub mod rename;
 pub mod schema_write;
 pub mod set;

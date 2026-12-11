@@ -6,19 +6,26 @@
 //! than mutating one field.
 //!
 //! Same three-phase shape as `set.rs`: `preflight` → `compute_plan` →
-//! `execute_plan` + `finalize`. Reuses `frontmatter_io::build_frontmatter_yaml`
-//! and `write_file_atomically`.
+//! `execute_plan` + `finalize`.
+//!
+//! Finding the referrers, rewriting their link fields and scanning for
+//! textual mentions are shared with `delete`: see
+//! [`crate::operations::references`].
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::model::config::Config;
 use crate::model::diagnostic::Diagnostic;
 use crate::model::resources::Resources;
-use crate::model::schema::{FieldType, Schema};
+use crate::model::schema::Schema;
 use crate::model::work_item::is_valid_id;
 use crate::model::WorkItemId;
-use crate::operations::frontmatter_io::{build_frontmatter_yaml, write_file_atomically};
+use crate::operations::frontmatter_io::{write_file_atomically, FrontmatterRewriteError};
+use crate::operations::references::{
+    referrers, scan_textual_matches, stage_link_rewrite, ProjectTextFiles, RewrittenFile,
+    StagedWrite, TargetChange, TextualMatch,
+};
 use crate::parser;
 use crate::parser::schema::SchemaLoadError;
 use crate::store::Store;
@@ -56,47 +63,6 @@ pub struct RenameOutcome {
     pub warnings: Vec<Diagnostic>,
     pub mutation_caused_warning: bool,
     pub dry_run: bool,
-}
-
-#[derive(Debug, Clone)]
-pub struct RewrittenFile {
-    pub path: PathBuf,
-    pub id: WorkItemId,
-    pub field_rewrites: Vec<FieldRewrite>,
-}
-
-#[derive(Debug, Clone)]
-pub struct FieldRewrite {
-    pub field: String,
-    pub previous_value: serde_yaml::Value,
-    pub new_value: serde_yaml::Value,
-}
-
-#[derive(Debug, Clone)]
-pub struct TextualMatch {
-    pub path: PathBuf,
-    pub line: usize,
-    pub kind: TextualMatchKind,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TextualMatchKind {
-    /// Mention in a parsed item's freeform Markdown body.
-    ItemBody,
-    /// Mention anywhere in a file whose frontmatter failed to parse —
-    /// rename couldn't tell body from frontmatter, so the whole file is
-    /// scanned.
-    UnparseableItem,
-    /// `.workdown/config.yaml`.
-    Config,
-    /// `schema.yaml` (resolved from `config.schema`).
-    Schema,
-    /// `views.yaml` (resolved from `config.paths.views`).
-    Views,
-    /// `resources.yaml` (resolved from `config.paths.resources`).
-    Resources,
-    /// A template file under `config.paths.templates`.
-    Template,
 }
 
 /// Errors returned by [`run_rename`].
@@ -215,17 +181,14 @@ struct RenameContext {
     /// values.
     resources: Resources,
     items_path: PathBuf,
-    schema_path: PathBuf,
-    views_path: PathBuf,
-    resources_path: PathBuf,
-    templates_dir: PathBuf,
-    config_yaml_path: PathBuf,
+    text_files: ProjectTextFiles,
     old_id: WorkItemId,
     new_id: WorkItemId,
     old_path: PathBuf,
     new_path: PathBuf,
-    /// Other items whose typed link fields contain `old_id`. Renamed
-    /// item is intentionally excluded — handled separately.
+    /// Other items whose typed link fields contain `old_id`, sorted by
+    /// path. Renamed item is intentionally excluded — handled
+    /// separately.
     referrers: Vec<(WorkItemId, PathBuf)>,
     /// Pre-write `Store::load` + `rules::evaluate` snapshot. Diffed
     /// against the post-write snapshot to drive `mutation_caused_warning`.
@@ -292,46 +255,17 @@ fn preflight(
     let mut pre_diagnostics: Vec<Diagnostic> = store.diagnostics().to_vec();
     pre_diagnostics.extend(crate::rules::evaluate(&store, &schema));
 
-    // Enumerate referrers: every other item that links to `old_id` via
-    // any schema field of type `Link` or `Links`. Deduped — an item
-    // referencing `old_id` from multiple fields appears once.
-    let mut referrer_ids: HashSet<WorkItemId> = HashSet::new();
-    for (field_name, field_def) in &schema.fields {
-        if !matches!(field_def.field_type(), FieldType::Link | FieldType::Links) {
-            continue;
-        }
-        for item in store.referring_items(old_id.as_str(), field_name) {
-            if item.id != *old_id {
-                referrer_ids.insert(item.id.clone());
-            }
-        }
-    }
-
-    let mut referrers: Vec<(WorkItemId, PathBuf)> = referrer_ids
+    let renamed: HashSet<WorkItemId> = HashSet::from([old_id.clone()]);
+    let referrers = referrers(&store, &schema, &renamed)
         .into_iter()
-        .map(|id| {
-            let path = store
-                .get(id.as_str())
-                .expect("referrer id came from the store")
-                .source_path
-                .clone();
-            (id, path)
-        })
+        .map(|item| (item.id.clone(), item.source_path.clone()))
         .collect();
-    referrers.sort_by(|a, b| a.1.cmp(&b.1));
 
     Ok(RenameContext {
+        text_files: ProjectTextFiles::resolve(config, project_root),
         schema,
         resources,
         items_path,
-        schema_path,
-        views_path: project_root.join(&config.paths.views),
-        resources_path,
-        templates_dir: project_root.join(&config.paths.templates),
-        // Convention — `.workdown/config.yaml` is the standard location.
-        // A non-default `--config` flag would miss this scan, which is
-        // acceptable for a warn-only feature.
-        config_yaml_path: project_root.join(".workdown").join("config.yaml"),
         old_id: old_id.clone(),
         new_id: new_id.clone(),
         old_path,
@@ -358,38 +292,59 @@ struct RenamePlan {
     textual_matches: Vec<TextualMatch>,
 }
 
-struct StagedWrite {
-    path: PathBuf,
-    id: WorkItemId,
-    new_content: String,
-    field_rewrites: Vec<FieldRewrite>,
+impl RenamePlan {
+    /// The files the rename changes. The renamed file is always among
+    /// them, even without a self-link to rewrite: its `id:` key was
+    /// dropped and it moved.
+    fn rewritten_files(&self) -> Vec<RewrittenFile> {
+        self.referrer_writes
+            .iter()
+            .filter(|staged| !staged.field_rewrites.is_empty())
+            .chain(std::iter::once(&self.renamed_file_write))
+            .map(StagedWrite::to_rewritten_file)
+            .collect()
+    }
 }
 
 fn compute_plan(context: &RenameContext) -> Result<RenamePlan, RenameError> {
+    let replace_old_id = |target: &str| {
+        if target == context.old_id.as_str() {
+            TargetChange::ReplaceWith(context.new_id.to_string())
+        } else {
+            TargetChange::Keep
+        }
+    };
+
     let mut referrer_writes = Vec::with_capacity(context.referrers.len());
     for (id, path) in &context.referrers {
-        referrer_writes.push(plan_file_rewrite(
-            id,
-            path,
-            &context.schema,
-            context.old_id.as_str(),
-            context.new_id.as_str(),
-            /* drop_id_key = */ false,
-            /* output_path = */ path.clone(),
-        )?);
+        referrer_writes.push(
+            stage_link_rewrite(
+                id,
+                path,
+                path.clone(),
+                &context.schema,
+                /* drop_id_key = */ false,
+                replace_old_id,
+            )
+            .map_err(staging_error)?,
+        );
     }
 
-    let renamed_file_write = plan_file_rewrite(
+    // The renamed file is staged to its new location, with any link to
+    // itself rewritten and the `id:` key dropped: the new filename
+    // carries the id.
+    let renamed_file_write = stage_link_rewrite(
         &context.old_id,
         &context.old_path,
+        context.new_path.clone(),
         &context.schema,
-        context.old_id.as_str(),
-        context.new_id.as_str(),
         /* drop_id_key = */ true,
-        /* output_path = */ context.new_path.clone(),
-    )?;
+        replace_old_id,
+    )
+    .map_err(staging_error)?;
 
-    let textual_matches = scan_textual_matches(context);
+    let textual_matches =
+        scan_textual_matches(&context.store, &context.text_files, &context.old_id);
 
     Ok(RenamePlan {
         referrer_writes,
@@ -398,287 +353,17 @@ fn compute_plan(context: &RenameContext) -> Result<RenamePlan, RenameError> {
     })
 }
 
-/// Read `read_path`, substitute `old_id → new_id` in every link-typed
-/// frontmatter field, optionally drop the `id:` key, and return the
-/// staged rewrite targeting `output_path`.
-///
-/// `output_path` lets the renamed file be staged to its new location
-/// while every other file rewrites in place.
-fn plan_file_rewrite(
-    item_id: &WorkItemId,
-    read_path: &Path,
-    schema: &Schema,
-    old_id: &str,
-    new_id: &str,
-    drop_id_key: bool,
-    output_path: PathBuf,
-) -> Result<StagedWrite, RenameError> {
-    let file_content =
-        std::fs::read_to_string(read_path).map_err(|source| RenameError::ReadTarget {
-            path: read_path.to_path_buf(),
-            source,
-        })?;
-    let (mut frontmatter, body) =
-        parser::split_frontmatter(&file_content, read_path).map_err(|source| {
-            RenameError::ParseTarget {
-                path: read_path.to_path_buf(),
-                source,
-            }
-        })?;
-
-    let user_set_id_in_source = frontmatter.contains_key("id");
-    let field_rewrites = substitute_old_id_in_link_fields(schema, &mut frontmatter, old_id, new_id);
-
-    // Always remove `id:` for the renamed file — the new filename
-    // carries it. The `user_set_id=false` flag below would suffice when
-    // `id` is a schema field, but `remove` covers the case where it
-    // isn't (the frontmatter helper would otherwise emit it as an
-    // unknown extra key).
-    if drop_id_key {
-        frontmatter.remove("id");
-    }
-
-    let preserve_id_key = !drop_id_key && user_set_id_in_source;
-    let yaml = build_frontmatter_yaml(&frontmatter, schema, preserve_id_key);
-    let new_content = format!("---\n{yaml}---\n{body}");
-
-    Ok(StagedWrite {
-        path: output_path,
-        id: item_id.clone(),
-        new_content,
-        field_rewrites,
-    })
-}
-
-/// Walk every schema field of type `Link` or `Links` and substitute
-/// `old_id → new_id` in its value. Returns one `FieldRewrite` per
-/// field that actually changed.
-///
-/// Non-link fields are untouched even if they happen to contain
-/// `old_id` as a string — only typed link fields are semantic
-/// references.
-fn substitute_old_id_in_link_fields(
-    schema: &Schema,
-    frontmatter: &mut HashMap<String, serde_yaml::Value>,
-    old_id: &str,
-    new_id: &str,
-) -> Vec<FieldRewrite> {
-    let mut rewrites = Vec::new();
-
-    for (field_name, field_def) in &schema.fields {
-        match field_def.field_type() {
-            FieldType::Link => {
-                let Some(value) = frontmatter.get(field_name) else {
-                    continue;
-                };
-                if value.as_str() != Some(old_id) {
-                    continue;
-                }
-                let previous_value = value.clone();
-                let new_value = serde_yaml::Value::String(new_id.to_owned());
-                frontmatter.insert(field_name.clone(), new_value.clone());
-                rewrites.push(FieldRewrite {
-                    field: field_name.clone(),
-                    previous_value,
-                    new_value,
-                });
-            }
-            FieldType::Links => {
-                let Some(value) = frontmatter.get(field_name) else {
-                    continue;
-                };
-                let Some(sequence) = value.as_sequence() else {
-                    continue;
-                };
-                let touches_old = sequence.iter().any(|v| v.as_str() == Some(old_id));
-                if !touches_old {
-                    continue;
-                }
-                let previous_value = value.clone();
-                let new_sequence: Vec<serde_yaml::Value> = sequence
-                    .iter()
-                    .map(|element| {
-                        if element.as_str() == Some(old_id) {
-                            serde_yaml::Value::String(new_id.to_owned())
-                        } else {
-                            element.clone()
-                        }
-                    })
-                    .collect();
-                let new_value = serde_yaml::Value::Sequence(new_sequence);
-                frontmatter.insert(field_name.clone(), new_value.clone());
-                rewrites.push(FieldRewrite {
-                    field: field_name.clone(),
-                    previous_value,
-                    new_value,
-                });
-            }
-            _ => {}
+/// Staging only reads and parses; the write variant cannot come back
+/// from it and is mapped for completeness.
+fn staging_error(error: FrontmatterRewriteError) -> RenameError {
+    match error {
+        FrontmatterRewriteError::Read { path, source }
+        | FrontmatterRewriteError::Write { path, source } => {
+            RenameError::ReadTarget { path, source }
         }
-    }
-
-    rewrites
-}
-
-// ── Phase 2b: textual scan (warn-only) ───────────────────────────────
-
-fn scan_textual_matches(context: &RenameContext) -> Vec<TextualMatch> {
-    let mut matches = Vec::new();
-    let old_id = context.old_id.as_str();
-
-    // 1. Bodies of every parsed item. Includes the renamed item — a
-    //    self-mention in its own body is worth surfacing.
-    for item in context.store.all_items() {
-        scan_text_into(
-            &item.body,
-            old_id,
-            &item.source_path,
-            TextualMatchKind::ItemBody,
-            &mut matches,
-        );
-    }
-
-    // 2. Items that failed to parse — we can't tell body from
-    //    frontmatter, so scan the whole file. The pre-snapshot
-    //    diagnostics carry the paths.
-    for diagnostic in context.store.diagnostics() {
-        let Some(path) = path_for_parse_diagnostic(diagnostic) else {
-            continue;
-        };
-        if let Ok(content) = std::fs::read_to_string(&path) {
-            scan_text_into(
-                &content,
-                old_id,
-                &path,
-                TextualMatchKind::UnparseableItem,
-                &mut matches,
-            );
+        FrontmatterRewriteError::Parse { path, source } => {
+            RenameError::ParseTarget { path, source }
         }
-    }
-
-    // 3. Project YAML configs and templates.
-    scan_file_into(
-        &context.config_yaml_path,
-        old_id,
-        TextualMatchKind::Config,
-        &mut matches,
-    );
-    scan_file_into(
-        &context.schema_path,
-        old_id,
-        TextualMatchKind::Schema,
-        &mut matches,
-    );
-    scan_file_into(
-        &context.views_path,
-        old_id,
-        TextualMatchKind::Views,
-        &mut matches,
-    );
-    scan_file_into(
-        &context.resources_path,
-        old_id,
-        TextualMatchKind::Resources,
-        &mut matches,
-    );
-
-    if let Ok(entries) = std::fs::read_dir(&context.templates_dir) {
-        let mut template_paths: Vec<PathBuf> = entries
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().and_then(|extension| extension.to_str()) == Some("md"))
-            .collect();
-        template_paths.sort();
-        for path in template_paths {
-            scan_file_into(&path, old_id, TextualMatchKind::Template, &mut matches);
-        }
-    }
-
-    matches
-}
-
-/// Read `path` and scan it for `id` mentions. Silent on I/O errors —
-/// missing optional files (e.g. a project without a templates dir)
-/// shouldn't fail the rename.
-fn scan_file_into(path: &Path, id: &str, kind: TextualMatchKind, out: &mut Vec<TextualMatch>) {
-    let Ok(content) = std::fs::read_to_string(path) else {
-        return;
-    };
-    scan_text_into(&content, id, path, kind, out);
-}
-
-/// One match per (path, line). A line containing the id twice still
-/// produces one entry — line granularity is enough for the user to find
-/// the mention by eye.
-fn scan_text_into(
-    text: &str,
-    id: &str,
-    path: &Path,
-    kind: TextualMatchKind,
-    out: &mut Vec<TextualMatch>,
-) {
-    for (zero_based_index, line) in text.lines().enumerate() {
-        if line_contains_id(line, id) {
-            out.push(TextualMatch {
-                path: path.to_path_buf(),
-                line: zero_based_index + 1,
-                kind,
-            });
-        }
-    }
-}
-
-/// Does `line` contain `id` as a standalone token?
-///
-/// Standalone means: not preceded or followed by another id-valid
-/// character (`[a-z0-9-]`). Plain `\b` is wrong here because hyphens
-/// are non-word characters under the standard regex word-boundary
-/// definition — `\btask-1\b` would match `task-1` inside
-/// `task-1-renamed`.
-fn line_contains_id(line: &str, id: &str) -> bool {
-    let mut search_start = 0;
-    while let Some(position) = line[search_start..].find(id) {
-        let match_start = search_start + position;
-        let match_end = match_start + id.len();
-
-        let preceding_char = line[..match_start].chars().next_back();
-        let following_char = line[match_end..].chars().next();
-
-        if is_id_boundary(preceding_char) && is_id_boundary(following_char) {
-            return true;
-        }
-
-        // Advance past this position even on a near-miss so we don't
-        // loop forever on overlapping candidates.
-        search_start = match_start + id.chars().next().map_or(1, char::len_utf8);
-    }
-    false
-}
-
-/// `true` if `c` is absent (start/end of line) or not in the set of
-/// id-valid characters `[a-z0-9-]`. Anything outside that set is a
-/// boundary.
-fn is_id_boundary(c: Option<char>) -> bool {
-    match c {
-        None => true,
-        Some(character) => {
-            !(character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-')
-        }
-    }
-}
-
-/// If this diagnostic represents a per-file parse failure, return the
-/// path of that file. Used to find unparseable items for the
-/// whole-file textual scan.
-fn path_for_parse_diagnostic(diagnostic: &Diagnostic) -> Option<PathBuf> {
-    use crate::model::diagnostic::{DiagnosticBody, FileDiagnosticKind};
-    match &diagnostic.body {
-        DiagnosticBody::File(file_diagnostic)
-            if matches!(file_diagnostic.kind, FileDiagnosticKind::ReadError { .. }) =>
-        {
-            Some(file_diagnostic.source_path.clone())
-        }
-        _ => None,
     }
 }
 
@@ -690,7 +375,7 @@ fn execute_plan(
     options: RenameOptions,
 ) -> Result<RenameOutcome, RenameError> {
     if options.dry_run {
-        let rewritten_files = collect_rewritten_files(&plan);
+        let rewritten_files = plan.rewritten_files();
         return Ok(RenameOutcome {
             old_id: context.old_id,
             new_id: context.new_id,
@@ -706,9 +391,7 @@ fn execute_plan(
 
     let mut written: Vec<PathBuf> = Vec::new();
 
-    // Referrer writes first, sorted by path. Sorting is already done in
-    // compute_plan (the referrers Vec is sorted in preflight) so we
-    // walk it in order.
+    // Referrer writes first, in the path order preflight gave them.
     for staged in &plan.referrer_writes {
         if let Err(source) = write_file_atomically(&staged.path, &staged.new_content) {
             return Err(partial_failure(
@@ -746,7 +429,7 @@ fn execute_plan(
         }
     }
 
-    let rewritten_files = collect_rewritten_files(&plan);
+    let rewritten_files = plan.rewritten_files();
 
     // Reload and diff. Pre-existing warnings remain visible in
     // `warnings`; `mutation_caused_warning` only flags new ones.
@@ -773,26 +456,6 @@ fn execute_plan(
     })
 }
 
-fn collect_rewritten_files(plan: &RenamePlan) -> Vec<RewrittenFile> {
-    plan.referrer_writes
-        .iter()
-        .chain(std::iter::once(&plan.renamed_file_write))
-        .filter(|staged| !staged.field_rewrites.is_empty() || staged_is_renamed(plan, staged))
-        .map(|staged| RewrittenFile {
-            path: staged.path.clone(),
-            id: staged.id.clone(),
-            field_rewrites: staged.field_rewrites.clone(),
-        })
-        .collect()
-}
-
-/// Identify the renamed-file entry. We surface it in `rewritten_files`
-/// even when its `field_rewrites` is empty (no self-links) because it
-/// did change — the `id:` key was dropped and the file was moved.
-fn staged_is_renamed(plan: &RenamePlan, staged: &StagedWrite) -> bool {
-    std::ptr::eq(staged, &plan.renamed_file_write)
-}
-
 /// Build a `RenameError::PartialFailure` carrying the boxed context.
 /// Centralized so the three execute-phase call sites stay terse.
 fn partial_failure(
@@ -809,26 +472,4 @@ fn partial_failure(
         leftover_old_path: context.old_path.clone(),
         source,
     }))
-}
-
-// ── Tests ────────────────────────────────────────────────────────────
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn line_contains_id_boundaries() {
-        assert!(line_contains_id("task-1", "task-1"));
-        assert!(line_contains_id("see task-1 here", "task-1"));
-        assert!(line_contains_id("foo: task-1", "task-1"));
-        assert!(line_contains_id("task-1 trailing", "task-1"));
-
-        // Hyphen-adjacent: prefix or suffix of a longer id.
-        assert!(!line_contains_id("task-1-renamed", "task-1"));
-        assert!(!line_contains_id("pre-task-1", "task-1"));
-        assert!(!line_contains_id("task-10", "task-1"));
-        // Alphanumeric-adjacent.
-        assert!(!line_contains_id("task-1a", "task-1"));
-    }
 }
