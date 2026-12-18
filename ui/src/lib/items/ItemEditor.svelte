@@ -24,12 +24,19 @@
   which unsets the field so the mechanism applies again.
 
   Each field edit POSTs through `api.setField` and, on success, refetches
-  the item so computed/cascading values reflect reality (and tells the
-  host via `onmutate` so an underlying view can refresh too). Hard
-  failures show an inline error; save-with-warning successes show the
-  returned diagnostics — the file was still written. Saving never takes
-  the form away: the editors stay enabled and mounted through the save
-  and the refetch, so tabbing on to the next field and typing works.
+  the item so computed/cascading values reflect reality. Hard failures
+  show an inline error; save-with-warning successes show the returned
+  diagnostics — the file was still written. Saving never takes the form
+  away: the editors stay enabled and mounted through the save and the
+  refetch, so tabbing on to the next field and typing works.
+
+  Besides a save, the item is fetched on two occasions, each with its
+  own trigger: another item is shown (the form empties and loads), and
+  the project's files changed (`projectChanges.ts`; the values are
+  replaced in place). The second is how an edit made elsewhere shows
+  up, and it is the same in every host. The host's own data, the view
+  behind a dialog, is reloaded by the same file-change ping and needs
+  no word from here.
 
   References to other items are links: `[[id]]` and `[text](id.md)` in
   the body, and a follow row under each link/links field next to its
@@ -43,7 +50,7 @@
   the dialog and the panel close, the standalone page leaves.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { api } from '$lib/api/client';
 	import type { Diagnostic } from '$lib/api/generated/Diagnostic';
 	import type { FieldMutation } from '$lib/api/generated/FieldMutation';
@@ -58,6 +65,7 @@
 	import { foldLabel, foldOpensFor } from '$lib/items/collapsedFields';
 	import DeleteItemDialog from '$lib/items/DeleteItemDialog.svelte';
 	import { originBadge, type OriginBadge } from '$lib/items/valueOrigin';
+	import { onProjectChange } from '$lib/stores/projectChanges';
 	import { schemaStore } from '$lib/stores/schema.svelte';
 	import TimerSlot from '$lib/timer/TimerSlot.svelte';
 	import DiagnosticList from '$lib/ui/DiagnosticList.svelte';
@@ -71,13 +79,11 @@
 		itemId: string;
 		/** The href that opens another item from this host. */
 		hrefFor: (id: string) => string;
-		/** Called after a successful mutation so a host view can refetch. */
-		onmutate?: () => void;
 		/** Called once the item was deleted: the host takes the reader away. */
 		ondeleted: () => void;
 	}
 
-	let { itemId, hrefFor, onmutate, ondeleted }: Props = $props();
+	let { itemId, hrefFor, ondeleted }: Props = $props();
 
 	let item = $state<ItemDetail | null>(null);
 	let loadError = $state<string | null>(null);
@@ -104,28 +110,32 @@
 		}
 	}
 
-	// Fetch whenever the target item changes; ensure the schema is loaded.
-	// The fold closes with the switch, so a new item starts folded.
-	// Only the item id triggers this: the schema load reads the store's
-	// state, and tracking that would fetch the item again on every schema
-	// reload, the one after a deletion included, when the item is gone.
-	//
-	// It also runs when the host's data was reloaded and the id is the
-	// one already shown: every file change does that, this editor's own
-	// saves included. That is a refresh, not a switch, and must not empty
-	// the form, or each save would take the editors and the focus away.
-	let shownId: string | null = null;
+	// The id as a value: a host that hands over the same id again (the
+	// standalone page does, each time its data is reloaded) has not
+	// switched items, and what reads this is not told.
+	const shownId = $derived(itemId);
+
+	// Another item is shown: empty the form and fetch; ensure the schema
+	// is loaded. The fold closes with the switch, so a new item starts
+	// folded. Only the id triggers this: the schema load reads the
+	// store's state, and tracking that would fetch the item again on
+	// every schema reload, the one after a deletion included, when the
+	// item is gone.
 	$effect(() => {
-		untrack(() => void schemaStore.load());
-		const id = itemId;
-		if (id !== shownId) {
-			shownId = id;
+		const id = shownId;
+		untrack(() => {
+			void schemaStore.load();
 			item = null;
 			loadError = null;
 			foldOpen = false;
-		}
-		void loadItem(id);
+			void loadItem(id);
+		});
 	});
+
+	// The project's files changed, by this form's own save or by anyone
+	// else: fetch the item shown into place. Never empties the form, or
+	// each save would take the editors and the focus away.
+	onMount(() => onProjectChange(() => void loadItem(itemId)));
 
 	function valueOf(name: string): FieldValue | null {
 		return item?.fields.find((field) => field.name === name)?.value ?? null;
@@ -157,11 +167,8 @@
 	async function save(id: string, field: string, mutation: FieldMutation): Promise<void> {
 		const result = await api.setField(id, field, mutation);
 		// The reader is on another item by now: its editor has nothing to
-		// show for this save, the view behind it has.
-		if (id !== itemId) {
-			if (result.error === undefined) onmutate?.();
-			return;
-		}
+		// show for this save.
+		if (id !== itemId) return;
 		if (result.error !== undefined) {
 			actionError = result.error;
 			return;
@@ -170,7 +177,6 @@
 		warnings = result.diagnostics;
 		if (foldOpensFor(warnings, collapsedNames)) foldOpen = true;
 		await loadItem(id);
-		onmutate?.();
 	}
 
 	// The item index (link pickers, body links) names the deleted items

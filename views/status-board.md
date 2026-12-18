@@ -6,6 +6,7 @@ Cards grouped into columns by `status`.
 - [A chart that shows progress over time (burndown or similar)](../workdown-items/burndown-chart.md)
 - [Decide where the burndown's time axis comes from](../workdown-items/burndown-chart-design.md)
 - [One clock read per invocation, writes included](../workdown-items/evaluation-date-single-read.md)
+- [The filter row builds its own value inputs instead of using the value editor](../workdown-items/filter-row-value-editor.md)
 - [Rename a work item in one step, also from the web UI](../workdown-items/item-rename-everywhere.md)
 - [A link field's picker shows items under an old name](../workdown-items/link-picker-item-names.md)
 - [Choose what a link field shows for the items it names](../workdown-items/link-value-display-field.md)

@@ -5,6 +5,22 @@ tagged version into the top of that version's GitHub release page, so
 entries are written for people using workdown, not for people reading
 its source — internal refactors are deliberately absent.
 
+## Unreleased
+
+### Fixed
+
+- Typing a date in the web UI's item form works: the item is saved when
+  the date is confirmed with Enter or the input is left, not after the
+  first digit. A date picked from the calendar is still saved at once.
+  A number is saved the same way, not once per arrow key or wheel
+  tick.
+- The item form stays usable while it saves. Tabbing on to the next
+  field after an edit keeps the cursor there, where the form used to
+  be rebuilt and the focus was gone.
+- An item open in the dialog or the side panel shows a change made to
+  its file elsewhere (an editor, `git pull`, another tab) without
+  being reopened.
+
 ## 0.2.17 - 2026-12-11
 
 ### Added

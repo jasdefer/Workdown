@@ -12,6 +12,11 @@
 // of its own, so a change counts as picked when no key was pressed
 // since the pointer last touched the input.
 //
+// An edit that was neither confirmed with Enter nor left is not
+// committed: an input removed while it has the focus (Escape closing
+// the item dialog) reports no leaving, and that is the cancel it reads
+// as.
+//
 // Pure: `ValueEditor` feeds every event through `afterEvent` and
 // commits when told to.
 

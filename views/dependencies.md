@@ -9,6 +9,7 @@ flowchart TD
     end
     subgraph misc-work ["Miscellaneous improvements"]
         evaluation-date-single-read["One clock read per invocation, writes included"]
+        filter-row-value-editor["The filter row builds its own value inputs instead of using the value editor"]
         item-editor-saves-while-typing["Editing a date in the item form saves after the first digit"]
         item-rename-everywhere["Rename a work item in one step, also from the web UI"]
         link-picker-item-names["A link field's picker shows items under an old name"]

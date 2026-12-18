@@ -73,6 +73,27 @@ for the check of the other types.
    (`ui/src/lib/values/deferredCommit.ts`); the wiring is in
    `ValueEditor.svelte`, the queue in `ItemEditor.svelte`.
 
+Taken by the user on 2026-12-18, after the architecture review of the
+branch:
+
+6. **The form refreshes on a signal of its own, the same in every
+   host.** Decision 3 held on the standalone page only, and there by a
+   side effect: the page hands the item id over again each time its
+   data is reloaded, and the form took that as its cue. In the dialog
+   and the panel the id comes from the address and nothing arrived.
+   Now the layout announces the file-change ping
+   (`ui/src/lib/stores/projectChanges.ts`) and the form listens. It
+   empties only when another item is shown.
+7. **A save is announced by the file-change ping alone.** The
+   `onmutate` callback, through which the form told the view behind it
+   to reload, is gone: the save writes a file, the server pings, the
+   view reloads. Once per save where it was twice, about 200 ms later
+   than before.
+8. **Escape cancels.** An edit that was typed and neither confirmed
+   with Enter nor left is not saved when the dialog or the panel is
+   closed with Escape. That holds for text, date and number alike.
+   Closing by a click leaves the input first and saves.
+
 ## Checked
 
 Clicked through headless Chromium on the standalone item page on
@@ -80,11 +101,19 @@ Clicked through headless Chromium on the standalone item page on
 keys in a number likewise, the focus survives a save in the same field
 and in the field tabbed on to, and passing through a date saves
 nothing. The calendar popup does not open headless; its events were
-sent by hand. The item dialog and the docked panel use the same editor
-and were not clicked separately.
+sent by hand.
+
+Clicked again after decisions 6 to 8, on a scratch project, standalone
+page and dialog: a date saves on Enter and the inputs are the same
+ones afterwards, focus included; a file changed outside shows in the
+form in both hosts without the form being rebuilt; a status picked in
+the dialog reloads the board behind once; Escape closes the dialog
+and a date typed before it is not saved; opening another item loads
+it. The docked panel was not clicked separately.
 
 ## Left open
 
-- An edit that was typed and not yet left is dropped when the dialog is
-  closed with Escape. Before, a date was already saved by then.
-- The filter row's date and number inputs (`FilterRow.svelte`).
+- The filter row's date and number inputs: `filter-row-value-editor`.
+- After a save the item is fetched twice, once by the form and once on
+  the ping. The form's own fetch stays, because a save that changes
+  nothing writes no file and pings nobody.

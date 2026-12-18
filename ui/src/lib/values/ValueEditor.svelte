@@ -14,12 +14,20 @@
   whole new array, which keeps each editor a plain controlled input.
 
   Editors read their current value straight from the `value` prop and
-  commit on `change`; after the host updates, the new prop flows back
-  in. No local mirror state, so nothing can desync.
+  keep no copy of it; after the host updates, the new prop flows back
+  in. The pickers (selects, checkboxes, swatches) commit per selection
+  and hold nothing in between.
 
-  The date and the number input are the exception to "on `change`":
-  theirs fires per step, in the middle of an entry, so they commit on
-  Enter or on leaving instead (`deferredCommit.ts`).
+  The typed inputs (text, date, number) hold what was typed until it is
+  committed: on Enter or on leaving the input. A text input's `change`
+  already means that. A date's and a number's fires per step, in the
+  middle of an entry, so `deferredCommit.ts` decides for those two.
+  Until then the typed text exists only in the input:
+  - a `value` that changes meanwhile replaces it, the host's word wins;
+  - an input that goes away without being left takes it along. That is
+    what Escape in the item dialog or panel does, and it is meant:
+    Escape cancels. Closing by a click leaves the input first, and so
+    commits.
 -->
 <script lang="ts">
 	import type { FieldValue } from '$lib/api/generated/FieldValue';
