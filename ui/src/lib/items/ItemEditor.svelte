@@ -27,7 +27,9 @@
   the item so computed/cascading values reflect reality (and tells the
   host via `onmutate` so an underlying view can refresh too). Hard
   failures show an inline error; save-with-warning successes show the
-  returned diagnostics — the file was still written.
+  returned diagnostics — the file was still written. Saving never takes
+  the form away: the editors stay enabled and mounted through the save
+  and the refetch, so tabbing on to the next field and typing works.
 
   References to other items are links: `[[id]]` and `[text](id.md)` in
   the body, and a follow row under each link/links field next to its
@@ -81,17 +83,20 @@
 	let loadError = $state<string | null>(null);
 	let actionError = $state<string | null>(null);
 	let warnings = $state<Diagnostic[]>([]);
-	let busy = $state(false);
 	// The fold over the collapsed fields: closed on every open, no memory.
 	let foldOpen = $state(false);
 	let confirmingDelete = $state(false);
 
+	// Fetches into place: what is shown stays until the answer is in, so a
+	// refresh after a save replaces values under the editors instead of
+	// rebuilding them, and whoever is typing in the next field keeps the
+	// cursor. An answer for an item the editor has left is dropped.
 	async function loadItem(id: string): Promise<void> {
-		item = null;
-		loadError = null;
 		const result = await api.getItem(id);
+		if (id !== itemId) return;
 		if (result.data !== undefined) {
 			item = result.data;
+			loadError = null;
 		} else if (result.status === 404) {
 			loadError = `Item '${id}' not found.`;
 		} else {
@@ -99,15 +104,27 @@
 		}
 	}
 
-	// Refetch whenever the target item changes; ensure the schema is loaded.
+	// Fetch whenever the target item changes; ensure the schema is loaded.
 	// The fold closes with the switch, so a new item starts folded.
 	// Only the item id triggers this: the schema load reads the store's
 	// state, and tracking that would fetch the item again on every schema
 	// reload, the one after a deletion included, when the item is gone.
+	//
+	// It also runs when the host's data was reloaded and the id is the
+	// one already shown: every file change does that, this editor's own
+	// saves included. That is a refresh, not a switch, and must not empty
+	// the form, or each save would take the editors and the focus away.
+	let shownId: string | null = null;
 	$effect(() => {
 		untrack(() => void schemaStore.load());
-		void loadItem(itemId);
-		foldOpen = false;
+		const id = itemId;
+		if (id !== shownId) {
+			shownId = id;
+			item = null;
+			loadError = null;
+			foldOpen = false;
+		}
+		void loadItem(id);
 	});
 
 	function valueOf(name: string): FieldValue | null {
@@ -126,18 +143,33 @@
 		return value === null ? { op: 'unset' } : { op: 'replace', value };
 	}
 
-	async function commit(field: string, mutation: FieldMutation): Promise<void> {
-		busy = true;
-		actionError = null;
-		const result = await api.setField(itemId, field, mutation);
-		busy = false;
+	// Saves run one after another in the order they were made, and the
+	// editors stay enabled meanwhile: leaving a field saves it, and the
+	// field the reader moved on to must not lose its focus to that save.
+	// The item is fixed when the edit is made, so one made while leaving
+	// for another item still lands on the item it was made on.
+	let saves: Promise<void> = Promise.resolve();
+	function commit(field: string, mutation: FieldMutation): void {
+		const id = itemId;
+		saves = saves.then(() => save(id, field, mutation));
+	}
+
+	async function save(id: string, field: string, mutation: FieldMutation): Promise<void> {
+		const result = await api.setField(id, field, mutation);
+		// The reader is on another item by now: its editor has nothing to
+		// show for this save, the view behind it has.
+		if (id !== itemId) {
+			if (result.error === undefined) onmutate?.();
+			return;
+		}
 		if (result.error !== undefined) {
 			actionError = result.error;
 			return;
 		}
+		actionError = null;
 		warnings = result.diagnostics;
 		if (foldOpensFor(warnings, collapsedNames)) foldOpen = true;
-		await loadItem(itemId);
+		await loadItem(id);
 		onmutate?.();
 	}
 
@@ -228,17 +260,17 @@
 								items={schemaStore.items}
 								palette={schemaStore.palette}
 								resourceOptions={schemaStore.resourceOptions(field)}
-								disabled={busy}
 								onchange={(value: FieldValue | null) => {
-									void commit(field.name, mutationFor(value));
+									commit(field.name, mutationFor(value));
 								}}
 							/>
 							{#if badge?.restoreLabel}
 								<button
 									type="button"
 									class="quiet-action"
-									disabled={busy}
-									onclick={() => void commit(field.name, { op: 'unset' })}
+									onclick={() => {
+										commit(field.name, { op: 'unset' });
+									}}
 								>
 									{badge.restoreLabel}
 								</button>

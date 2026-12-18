@@ -24,6 +24,7 @@ Cards grouped into columns by `status`.
 - [The slots every view kind takes are listed thirteen times in views.schema.json](../workdown-items/views-schema-shared-slots.md)
 
 ## in_progress
+- [Editing a date in the item form saves after the first digit](../workdown-items/item-editor-saves-while-typing.md)
 - [Miscellaneous improvements](../workdown-items/misc-work.md)
 - [Derived field expressions](../workdown-items/schema-expressions.md)
 

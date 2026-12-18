@@ -69,6 +69,7 @@
 | [item-delete](../workdown-items/item-delete.md) | done | [misc-work](../workdown-items/misc-work.md) |  |
 | [item-detail-hide-optional-fields](../workdown-items/item-detail-hide-optional-fields.md) | done | [misc-work](../workdown-items/misc-work.md) | [item-overlay-redesign](../workdown-items/item-overlay-redesign.md) |
 | [item-detail-side-placement](../workdown-items/item-detail-side-placement.md) | done | [misc-work](../workdown-items/misc-work.md) | [item-overlay-redesign](../workdown-items/item-overlay-redesign.md) |
+| [item-editor-saves-while-typing](../workdown-items/item-editor-saves-while-typing.md) | in_progress | [misc-work](../workdown-items/misc-work.md) |  |
 | [item-mutations](../workdown-items/item-mutations.md) | done | [phase-04-visualization](../workdown-items/phase-04-visualization.md) | [foundation](../workdown-items/foundation.md) |
 | [item-overlay-redesign](../workdown-items/item-overlay-redesign.md) | done | [misc-work](../workdown-items/misc-work.md) |  |
 | [item-rename-everywhere](../workdown-items/item-rename-everywhere.md) | to_do | [misc-work](../workdown-items/misc-work.md) |  |

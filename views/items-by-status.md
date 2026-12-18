@@ -175,7 +175,7 @@ to_do
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="734,130 734,135 "/>
 <rect x="197" y="108" width="554" height="21" opacity="1" fill="#E69F00" stroke="none"/>
-<rect x="197" y="86" width="7" height="22" opacity="1" fill="#E69F00" stroke="none"/>
+<rect x="197" y="86" width="10" height="22" opacity="1" fill="#E69F00" stroke="none"/>
 <rect x="197" y="64" width="14" height="22" opacity="1" fill="#E69F00" stroke="none"/>
 <rect x="197" y="42" width="64" height="22" opacity="1" fill="#E69F00" stroke="none"/>
 </svg>
@@ -185,7 +185,7 @@ to_do
 | status | count |
 | --- | --- |
 | done | 165 |
-| in_progress | 2 |
+| in_progress | 3 |
 | on_hold | 4 |
 | to_do | 19 |
 
