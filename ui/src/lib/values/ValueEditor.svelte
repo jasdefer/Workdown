@@ -14,8 +14,20 @@
   whole new array, which keeps each editor a plain controlled input.
 
   Editors read their current value straight from the `value` prop and
-  commit on `change`; after the host updates, the new prop flows back
-  in. No local mirror state, so nothing can desync.
+  keep no copy of it; after the host updates, the new prop flows back
+  in. The pickers (selects, checkboxes, swatches) commit per selection
+  and hold nothing in between.
+
+  The typed inputs (text, date, number) hold what was typed until it is
+  committed: on Enter or on leaving the input. A text input's `change`
+  already means that. A date's and a number's fires per step, in the
+  middle of an entry, so `deferredCommit.ts` decides for those two.
+  Until then the typed text exists only in the input:
+  - a `value` that changes meanwhile replaces it, the host's word wins;
+  - an input that goes away without being left takes it along. That is
+    what Escape in the item dialog or panel does, and it is meant:
+    Escape cancels. Closing by a click leaves the input first, and so
+    commits.
 -->
 <script lang="ts">
 	import type { FieldValue } from '$lib/api/generated/FieldValue';
@@ -23,6 +35,7 @@
 	import type { ResourceOption } from '$lib/api/generated/ResourceOption';
 	import Chip from '$lib/ui/Chip.svelte';
 	import { prettifyId } from '$lib/views/prettify';
+	import { afterEvent, UNTOUCHED, type EditEvent } from './deferredCommit';
 	import { stringsOf } from './fieldValue';
 	import type { ValueSpec } from './valueSpec';
 
@@ -99,6 +112,29 @@
 			return;
 		}
 		replace(raw);
+	}
+
+	// What the date or number input has seen since it was entered. One
+	// editor renders one input, so one state serves; nothing renders
+	// from it, so it is not reactive.
+	let commitState = UNTOUCHED;
+	function editEventOf(event: Event): EditEvent | null {
+		if (event instanceof KeyboardEvent) return { kind: 'key', key: event.key };
+		if (event.type === 'pointerdown') return { kind: 'pointer' };
+		if (event.type === 'input') return { kind: 'input' };
+		if (event.type === 'change') return { kind: 'change' };
+		if (event.type === 'blur') return { kind: 'leave' };
+		return null;
+	}
+
+	function stepped(domEvent: Event & { currentTarget: HTMLInputElement }): void {
+		const event = editEventOf(domEvent);
+		if (event === null) return;
+		const input = domEvent.currentTarget;
+		const numeric = input.type === 'number';
+		const decision = afterEvent(commitState, event, input.value, asScalar, !numeric);
+		commitState = decision.state;
+		if (decision.commit) commitScalar(input.value, numeric);
 	}
 
 	function toggleMember(option: string, checked: boolean): void {
@@ -190,9 +226,11 @@
 		type="date"
 		value={asScalar}
 		{disabled}
-		onchange={(event) => {
-			commitScalar(event.currentTarget.value, false);
-		}}
+		onpointerdown={stepped}
+		onkeydown={stepped}
+		oninput={stepped}
+		onchange={stepped}
+		onblur={stepped}
 	/>
 {:else if spec.fieldType === 'integer' || spec.fieldType === 'float'}
 	<input
@@ -202,9 +240,11 @@
 		max={spec.max ?? undefined}
 		value={asScalar}
 		{disabled}
-		onchange={(event) => {
-			commitScalar(event.currentTarget.value, true);
-		}}
+		onpointerdown={stepped}
+		onkeydown={stepped}
+		oninput={stepped}
+		onchange={stepped}
+		onblur={stepped}
 	/>
 {:else if spec.fieldType === 'link'}
 	<select

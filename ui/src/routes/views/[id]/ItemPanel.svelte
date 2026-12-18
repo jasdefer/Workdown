@@ -23,11 +23,10 @@
 	interface Props {
 		itemId: string;
 		onclose: () => void;
-		onmutate: () => void;
 		ondeleted: () => void;
 	}
 
-	let { itemId, onclose, onmutate, ondeleted }: Props = $props();
+	let { itemId, onclose, ondeleted }: Props = $props();
 </script>
 
 <DockedPanel label="Item detail" {onclose}>
@@ -35,5 +34,5 @@
 		<ItemDetailActions {itemId} />
 	{/snippet}
 	<!-- A reference followed from inside swaps the panel's item. -->
-	<ItemEditor {itemId} {onmutate} {ondeleted} hrefFor={itemHref} />
+	<ItemEditor {itemId} {ondeleted} hrefFor={itemHref} />
 </DockedPanel>

@@ -9,6 +9,7 @@
 	import logo from '$lib/assets/logo.svg';
 	import GitSync from '$lib/git/GitSync.svelte';
 	import { gitStore } from '$lib/stores/git.svelte';
+	import { announceProjectChange } from '$lib/stores/projectChanges';
 	import { timerStore } from '$lib/stores/timer.svelte';
 	import TimerPill from '$lib/timer/TimerPill.svelte';
 	import TimerToast from '$lib/timer/TimerToast.svelte';
@@ -51,6 +52,8 @@
 		const source = new EventSource('/api/events');
 		source.onmessage = () => {
 			void invalidateAll();
+			// What fetched for itself (the open item form) asks again too.
+			announceProjectChange();
 			// Every file change moves the git dirty count; recount it
 			// (locally — no remote traffic) alongside the page refetch.
 			void gitStore.refresh();

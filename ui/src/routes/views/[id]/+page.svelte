@@ -18,7 +18,7 @@
   filter's pick only.
 -->
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { PageData } from './$types';
 	import DiagnosticBanner from '$lib/ui/DiagnosticBanner.svelte';
@@ -66,10 +66,6 @@
 		void goto(withPick(page.url.search, pick), { keepFocus: true, noScroll: true });
 	}
 
-	function onmutate(): void {
-		void invalidateAll();
-	}
-
 	// The open item is gone: leaving `?item=` reloads the view, which no
 	// longer holds it.
 	function ondeleted(): void {
@@ -113,12 +109,12 @@
 	</div>
 
 	{#if itemId && placementStore.value === 'side'}
-		<ItemPanel {itemId} onclose={closeDetail} {onmutate} {ondeleted} />
+		<ItemPanel {itemId} onclose={closeDetail} {ondeleted} />
 	{/if}
 </div>
 
 {#if itemId && placementStore.value === 'dialog'}
-	<ItemDialog {itemId} onclose={closeDetail} {onmutate} {ondeleted} />
+	<ItemDialog {itemId} onclose={closeDetail} {ondeleted} />
 {/if}
 
 <style>

@@ -5,8 +5,8 @@
   in the header. Opened by `/views/:id?item=:itemId` when the reader's
   placement is the modal (`ItemPanel` is the other chrome); closing
   removes the query param (the host page's `onclose`), where Escape,
-  the backdrop and the close button all route. `onmutate` lets the host
-  refetch the underlying view after an edit.
+  the backdrop and the close button all route. An edit reaches the view
+  behind through the file-change ping, not through this component.
 
   The body is a size container: the editor lays its two areas out by
   the dialog's width, not the window's, so the standalone page and the
@@ -21,11 +21,10 @@
 	interface Props {
 		itemId: string;
 		onclose: () => void;
-		onmutate: () => void;
 		ondeleted: () => void;
 	}
 
-	let { itemId, onclose, onmutate, ondeleted }: Props = $props();
+	let { itemId, onclose, ondeleted }: Props = $props();
 </script>
 
 <ModalDialog label="Item detail" size="workspace" {onclose}>
@@ -37,7 +36,7 @@
 		</header>
 		<div class="body">
 			<!-- A reference followed from inside swaps the dialog's item. -->
-			<ItemEditor {itemId} {onmutate} {ondeleted} hrefFor={itemHref} />
+			<ItemEditor {itemId} {ondeleted} hrefFor={itemHref} />
 		</div>
 	</div>
 </ModalDialog>
