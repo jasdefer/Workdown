@@ -1,6 +1,6 @@
 ---
 title: Editing a date in the item form saves after the first digit
-status: in_progress
+status: done
 parent: misc-work
 tags: [web-ui, bug]
 ---

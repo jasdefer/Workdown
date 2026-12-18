@@ -7,7 +7,6 @@ Hierarchical outline following `parent` upward to roots.
 - [Miscellaneous improvements](../workdown-items/misc-work.md) — status: in_progress
   - [One clock read per invocation, writes included](../workdown-items/evaluation-date-single-read.md) — status: to_do
   - [The filter row builds its own value inputs instead of using the value editor](../workdown-items/filter-row-value-editor.md) — status: to_do
-  - [Editing a date in the item form saves after the first digit](../workdown-items/item-editor-saves-while-typing.md) — status: in_progress
   - [Rename a work item in one step, also from the web UI](../workdown-items/item-rename-everywhere.md) — status: to_do
   - [A link field's picker shows items under an old name](../workdown-items/link-picker-item-names.md) — status: to_do
   - [Choose what a link field shows for the items it names](../workdown-items/link-value-display-field.md) — status: to_do

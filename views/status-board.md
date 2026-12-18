@@ -25,7 +25,6 @@ Cards grouped into columns by `status`.
 - [The slots every view kind takes are listed thirteen times in views.schema.json](../workdown-items/views-schema-shared-slots.md)
 
 ## in_progress
-- [Editing a date in the item form saves after the first digit](../workdown-items/item-editor-saves-while-typing.md)
 - [Miscellaneous improvements](../workdown-items/misc-work.md)
 - [Derived field expressions](../workdown-items/schema-expressions.md)
 
@@ -96,6 +95,7 @@ Cards grouped into columns by `status`.
 - [Delete a work item from the CLI and the web UI](../workdown-items/item-delete.md)
 - [Let the reader hide optional fields in the item detail](../workdown-items/item-detail-hide-optional-fields.md)
 - [Let the item detail open at the side again for quick browsing](../workdown-items/item-detail-side-placement.md)
+- [Editing a date in the item form saves after the first digit](../workdown-items/item-editor-saves-while-typing.md)
 - [Item mutations](../workdown-items/item-mutations.md)
 - [Redesign the work item overlay in the web UI](../workdown-items/item-overlay-redesign.md)
 - [The item detail does not say whether a value was written or derived](../workdown-items/item-value-origin.md)

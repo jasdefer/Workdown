@@ -4,6 +4,6 @@
 | --- | --- |
 | Total items | 192 |
 | To do | 20 |
-| In progress | 3 |
+| In progress | 2 |
 | On hold | 4 |
-| Done | 165 |
+| Done | 166 |

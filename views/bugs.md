@@ -9,6 +9,6 @@
 | [git-status-event-loop](../workdown-items/git-status-event-loop.md) | done |  |
 | [graph-item-open](../workdown-items/graph-item-open.md) | done |  |
 | [item-body-links-dead](../workdown-items/item-body-links-dead.md) | done |  |
-| [item-editor-saves-while-typing](../workdown-items/item-editor-saves-while-typing.md) | in_progress |  |
+| [item-editor-saves-while-typing](../workdown-items/item-editor-saves-while-typing.md) | done |  |
 | [link-picker-item-names](../workdown-items/link-picker-item-names.md) | to_do |  |
 | [pull-copy-over-link](../workdown-items/pull-copy-over-link.md) | done | [pull-fields](../workdown-items/pull-fields.md) |
