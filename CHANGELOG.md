@@ -20,6 +20,8 @@ its source — internal refactors are deliberately absent.
 - An item open in the dialog or the side panel shows a change made to
   its file elsewhere (an editor, `git pull`, another tab) without
   being reopened.
+- The error or the warnings of a save no longer stay on screen when
+  another item is opened in the same dialog or panel.
 
 ## 0.2.17 - 2026-12-11
 

@@ -117,7 +117,7 @@
 
 	// Another item is shown: empty the form and fetch; ensure the schema
 	// is loaded. The fold closes with the switch, so a new item starts
-	// folded. Only the id triggers this: the schema load reads the
+	// folded, and without the error or the warnings of the one before. Only the id triggers this: the schema load reads the
 	// store's state, and tracking that would fetch the item again on
 	// every schema reload, the one after a deletion included, when the
 	// item is gone.
@@ -127,6 +127,10 @@
 			void schemaStore.load();
 			item = null;
 			loadError = null;
+			// What the last save on the item before reported is not this
+			// item's to show.
+			actionError = null;
+			warnings = [];
 			foldOpen = false;
 			void loadItem(id);
 		});
